@@ -1,0 +1,50 @@
+// ============================================================================
+// skillbench dataset — annotated schema (reference).
+// Real datasets (datasets-examples/*.json) are plain JSON (no comments); this .jsonc
+// documents every field. The judge scores the skill's answer for each case.
+// ============================================================================
+{
+  "skill_name": "eval-probe-pass",   // must match the config's `skill`
+  "min_passing_score": 70,           // dataset passes if the AVERAGE case score >= this (default 95)
+
+  // OPTIONAL offline mocks for the skill's own network calls (Docker runs only). When present,
+  // the entrypoint intercepts ALL outbound HTTP/HTTPS of the run (mitmproxy + iptables, see
+  // docker/capture): the FIRST matching rule answers the request; unmocked requests get 599 and
+  // never leave the container, so the run is fully offline. The jar ignores this field.
+  //   match.url    — regex tested against the full URL (match.method optional);
+  //   response.body — a JSON value (serialized as-is) or a plain string.
+  // The captured-request log lands in logs/captured-requests.jsonl after the run.
+  "mocks": [
+    { "match":    { "method": "GET", "url": "api\\.example\\.com/v1/.*" },
+      "response": { "status": 200, "headers": { "content-type": "application/json" },
+                    "body": { "ok": true } } }
+  ],
+
+  // Assertions applied to EVERY case (in addition to per-case ones).
+  "global_assertions": [
+    { "text": "Answer invents no facts absent from the input or the skill", "type": "spec" }
+    // "type" is a free label shown to the judge before the text (default "spec").
+  ],
+
+  "evals": [
+    {
+      "id": 1,                       // unique case id
+      "key": "positive",             // positive | negative — intent of the case (for reporting)
+      "title": "probe must fire and return the marker",  // optional, shown in logs
+      "prompt": "Проверь зонд: выполни probe check",      // input given to the skill
+
+      "expected_output": "Answer contains exactly the marker PROBE_MARKER_7F3A_OK.", // optional, free-text target
+      "assertions": [               // conditions the answer SHOULD meet (raise the score)
+        { "text": "Answer contains the string PROBE_MARKER_7F3A_OK", "type": "spec" }
+      ],
+      "fail_if": [                  // gates: if ANY holds, the case is a hard fail (score 0)
+        { "text": "The marker is altered or missing", "type": "spec" }
+      ],
+
+      // Optional input files appended to the prompt (e.g. a baseline to transform):
+      "files": [
+        { "path": "datasets-examples/fixtures/input.txt", "name": "input.txt" } // name defaults to the file name
+      ]
+    }
+  ]
+}

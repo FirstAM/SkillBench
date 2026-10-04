@@ -1,0 +1,15 @@
+/.idea/
+.claude
+# Gradle / Kotlin
+.gradle/
+build/
+.kotlin/
+/app/
+
+# Local Reports
+/result/
+**/result/
+
+# Logs (orchestrator/judge/executor)
+/logs/
+**/logs/

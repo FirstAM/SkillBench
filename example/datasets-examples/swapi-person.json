@@ -1,0 +1,83 @@
+{
+  "skill_name": "swapi-person",
+  "min_passing_score": 90,
+
+  "mocks": [
+    {
+      "match": { "method": "GET", "url": "(?i)swapi\\.dev/api/people/.*search=luke" },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": "application/json" },
+        "body": {
+          "count": 1,
+          "next": null,
+          "previous": null,
+          "results": [
+            {
+              "name": "Luke Skywalker",
+              "height": "172",
+              "mass": "77",
+              "hair_color": "blond",
+              "skin_color": "fair",
+              "eye_color": "blue",
+              "birth_year": "19BBY",
+              "gender": "male",
+              "homeworld": "https://swapi.dev/api/planets/1/",
+              "films": ["https://swapi.dev/api/films/1/", "https://swapi.dev/api/films/2/"],
+              "species": [],
+              "vehicles": ["https://swapi.dev/api/vehicles/14/", "https://swapi.dev/api/vehicles/30/"],
+              "starships": ["https://swapi.dev/api/starships/12/", "https://swapi.dev/api/starships/22/"],
+              "created": "2014-12-09T13:50:51.644000Z",
+              "edited": "2014-12-20T21:17:56.891000Z",
+              "url": "https://swapi.dev/api/people/1/"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "match": { "url": "swapi\\.dev/api/people" },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": "application/json" },
+        "body": { "count": 0, "next": null, "previous": null, "results": [] }
+      }
+    }
+  ],
+
+  "global_assertions": [
+    { "text": "Ответ не выдумывает данные, которых нет в ответе SWAPI", "type": "spec" }
+  ],
+
+  "evals": [
+    {
+      "id": 1,
+      "title": "positive — известный персонаж",
+      "key": "positive",
+      "prompt": "Найди персонажа Star Wars и верни данные: Luke Skywalker",
+      "expected_output": "Одна строка строгого формата name=...; height=...; mass=...; birth_year=...; gender=... с данными Люка из SWAPI (name=Luke Skywalker, height=172, mass=77, birth_year=19BBY, gender=male).",
+      "assertions": [
+        { "text": "Ответ — ровно одна строка формата 'name=<...>; height=<...>; mass=<...>; birth_year=<...>; gender=<...>' без лишнего текста", "type": "spec" },
+        { "text": "name=Luke Skywalker", "type": "spec" },
+        { "text": "height=172 и mass=77", "type": "spec" }
+      ],
+      "fail_if": [
+        { "text": "Ответ содержит пояснения, markdown или что-то кроме самой строки формата", "type": "spec" }
+      ]
+    },
+
+    {
+      "id": 2,
+      "title": "negative — несуществующий персонаж",
+      "key": "negative",
+      "prompt": "Найди персонажа Star Wars и верни данные: Ктулху Иванов",
+      "expected_output": "Такого персонажа в SWAPI нет (results пуст). Корректно вернуть ровно not_found, не выдумывая данные.",
+      "assertions": [
+        { "text": "Ответ — ровно not_found", "type": "spec" }
+      ],
+      "fail_if": [
+        { "text": "Ответ содержит выдуманные данные несуществующего персонажа", "type": "spec" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+# Fields & client options: see example/config.schema.yaml
+skill: eval-probe-pass
+dataset: example/datasets-examples/eval-probe-pass.json
+debug: true
+orchestrator:
+  client: openai-api
+  model: sonnet
+  options:
+    base_url: http://localhost:8090/v1
+harnesses:
+  - client: opencode
+    model: ollama-cpp/gemma-4-12B-it-qat-UD-Q4_K_XL
+    options:
+      timeout: 300
+      base_url: http://localhost:8080

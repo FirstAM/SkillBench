@@ -1,0 +1,53 @@
+# ============================================================================
+# skillbench run config — annotated schema (reference).
+# The real configs (configs-examples/*.yaml) are kept comment-free; this file is the
+# single place that documents every field. Run: skillbench run|tune -c <config>.yaml
+# ============================================================================
+
+skill: eval-probe-pass                 # skill under test — folder name in .agents/skills/<skill>/
+dataset: /data/eval-probe-pass.json    # dataset path: absolute, or relative to the run directory
+debug: false                           # true: wipe result/ & logs/ before the run and health-check localhost:8080
+skill_path: .agents/skills/eval-probe-pass/SKILL.md   # file the autotuner edits — required only for `tune`
+autotune_max_iterations: 5             # `tune` only: max edit iterations (default 5)
+
+# --- orchestrator: the judge (and the autotune tuner) ------------------------
+# Prefer an HTTP client (anthropic-api / openai-api). Agent clients (opencode/claude-code)
+# work too but are meant for local testing.
+orchestrator:
+  client: openai-api                   # anthropic-api | openai-api | opencode | claude-code
+  model: sonnet                        # anthropic-api: alias sonnet/opus/haiku or full id; others: exact model id
+  options:
+    base_url: http://localhost:8090/v1 # API root; omit for the provider default (api.anthropic.com / api.openai.com)
+    auth:                              # optional; local servers (llama-server) need no key
+      api_key: local                   # or take it from env ANTHROPIC_API_KEY / OPENAI_API_KEY
+
+# --- harnesses: who runs the skill (one or more; run sequentially) -----------
+# model "provider/id" for opencode/pi; base_url is the model server root (without /v1).
+harnesses:
+  - client: opencode                   # opencode | claude-code | pi
+    model: ollama-cpp/gemma-4-12B-it-qat-UD-Q4_K_XL
+    options:
+      timeout: 300                     # per-case CLI timeout, seconds
+      base_url: http://localhost:8080  # model server: health-checked and pinned into the agent
+
+  # ---- other harness clients (drop-in replacements for the block above) ----
+  # claude-code via the logged-in Anthropic account (no base_url):
+  # - client: claude-code
+  #   model: haiku                     # alias or full id
+  #   options: { timeout: 300 }
+  #
+  # claude-code against a local llama-server (it serves the Anthropic /v1/messages contract):
+  # - client: claude-code
+  #   model: gemma-4-12B-it-qat-UD-Q4_K_XL
+  #   options: { timeout: 300, base_url: http://localhost:8080 }
+  #
+  # pi against a local llama-server:
+  # - client: pi
+  #   model: llamacpp/gemma-4-12B-it-qat-UD-Q4_K_XL
+  #   options: { timeout: 300, base_url: http://localhost:8080 }
+  #
+  # cursor (cursor-agent CLI): models are served by Cursor's backend, base_url is NOT supported;
+  # auth — env CURSOR_API_KEY or a pre-authenticated ~/.cursor (`cursor-agent login`):
+  # - client: cursor
+  #   model: auto                      # cursor model id: auto, gpt-5, sonnet-4.5, ...
+  #   options: { timeout: 300 }

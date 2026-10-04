@@ -1,0 +1,14 @@
+[
+  {
+    "match": { "method": "GET", "url": "swapi\\.dev/api/people/.*search=Luke" },
+    "response": {
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "results": [
+          { "name": "Luke Skywalker", "height": "172", "mass": "77", "birth_year": "19BBY", "gender": "male" }
+        ]
+      }
+    }
+  }
+]

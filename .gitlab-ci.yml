@@ -1,0 +1,150 @@
+# CI for SkillBench.
+#
+# 1) build  — verify the JVM application build (jar + tests) on merge requests.
+# 2) image  — build the Docker image and run bench using that image.
+# 3) tune    — autotune run (currently DISABLED, see rules: when: never).
+
+stages:
+  - build
+  - image
+  - bench
+  - tune
+
+variables:
+  # Build the fat jar straight into app/ — the Dockerfile picks it up from there.
+  FAT_JAR_DIR: app
+  # Run Gradle without the daemon + local GRADLE_USER_HOME (cached).
+  GRADLE_USER_HOME: "$CI_PROJECT_DIR/.gradle-home"
+  GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.caching=true"
+  # Tag of the built image in the GitLab Container Registry.
+  IMAGE_TAG: "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"
+  IMAGE_LATEST: "$CI_REGISTRY_IMAGE:latest"
+
+# One pipeline per MR or per push to the default branch/tag (no branch+MR duplicates).
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_TAG
+
+# ---------------------------------------------------------------------------
+# 1. Build the JVM application — verified on merge requests (and on the default branch).
+# ---------------------------------------------------------------------------
+build:jar:
+  stage: build
+  image: amazoncorretto:21-al2023
+  cache:
+    key:
+      files:
+        - build.gradle.kts
+        - settings.gradle.kts
+    paths:
+      - .gradle-home/caches
+      - .gradle-home/wrapper
+  script:
+    # Tests + fat jar straight into app/ (self-contained, run with java -jar).
+    - ./gradlew --no-daemon test jar -PfatJarDir=$FAT_JAR_DIR
+  artifacts:
+    name: "skillbench-jar-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - app/skillbench.jar
+    reports:
+      junit: build/test-results/test/TEST-*.xml
+    expire_in: 1 week
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_TAG
+
+# ---------------------------------------------------------------------------
+# 2a. Build the Docker image — DISABLED in CI.
+#     Requires a privileged Docker runner (docker:dind, privileged=true),
+#     which we don't have right now. For now we build and push the image manually —
+#     see docs/01-docker-image.md.
+#
+#     How to push the container (fill in later):
+#     TODO:
+#
+#     To enable in CI — uncomment the block below and make sure the runner
+#     is marked privileged (or replace docker build with Kaniko).
+# ---------------------------------------------------------------------------
+# image:build:
+#   stage: image
+#   image: docker:27
+#   services:
+#     - docker:27-dind
+#   needs:
+#     - job: build:jar
+#       artifacts: true          # need app/skillbench.jar from the build stage
+#   before_script:
+#     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+#   script:
+#     - docker build -t "$IMAGE_TAG" -t "$IMAGE_LATEST" .
+#     - docker push "$IMAGE_TAG"
+#     - docker push "$IMAGE_LATEST"
+#   rules:
+#     # Build/push the image only on the default branch and on tags.
+#     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+#     - if: $CI_COMMIT_TAG
+
+# ---------------------------------------------------------------------------
+# 2b. Bench run using the built image.
+#     Runs INSIDE the image (entrypoint overridden), result goes to artifacts.
+#     Manual: the run invokes CLI harnesses and needs keys/network — not on every push.
+# ---------------------------------------------------------------------------
+bench:run:
+  stage: bench
+  # The image must be built and pushed to the registry manually beforehand
+  # (image:build is disabled) — see docs/01-docker-image.md.
+  image:
+    name: "$IMAGE_TAG"
+    entrypoint: [""]           # suppress the image ENTRYPOINT, we set the command ourselves
+  variables:
+    # Harness keys are set via the project's CI/CD Variables (masked/protected).
+    ANTHROPIC_API_KEY: "$ANTHROPIC_API_KEY"
+    OPENAI_API_KEY: "$OPENAI_API_KEY"
+  script:
+    - mkdir -p artifacts
+    - java -jar /app/skillbench.jar run -c /app/skillbench.yaml
+  artifacts:
+    name: "bench-report-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - artifacts/
+      - result/
+    when: always
+    expire_in: 1 month
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+      allow_failure: true
+    - if: $CI_COMMIT_TAG
+      when: manual
+      allow_failure: true
+
+# ---------------------------------------------------------------------------
+# 3. Autotune run — CURRENTLY DISABLED.
+#    To enable: replace `when: never` with `when: manual` (or add rules
+#    for the desired trigger — branch/schedule). Requires skill_path in the config.
+# ---------------------------------------------------------------------------
+tune:run:
+  stage: tune
+  # The image must be built and pushed to the registry manually beforehand
+  # (image:build is disabled) — see docs/01-docker-image.md.
+  image:
+    name: "$IMAGE_TAG"
+    entrypoint: [""]
+  variables:
+    ANTHROPIC_API_KEY: "$ANTHROPIC_API_KEY"
+    OPENAI_API_KEY: "$OPENAI_API_KEY"
+  script:
+    - mkdir -p artifacts
+    - java -jar /app/skillbench.jar tune -c /app/skillbench.yaml
+  artifacts:
+    name: "tune-report-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - artifacts/
+      - result/
+    when: always
+    expire_in: 1 month
+  rules:
+    - when: never              # <-- pipeline inactive; see comment above

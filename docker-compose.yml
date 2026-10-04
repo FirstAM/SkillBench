@@ -1,0 +1,23 @@
+# Runs skillbench in Docker with host networking and mounts preset, so commands stay short.
+# Use the ./skillbench wrapper:  ./skillbench run -c /work/skillbench.yaml
+services:
+  skillbench:
+    image: skillbench
+    build:
+      context: .
+      args:
+        BASE_IMAGE: ubuntu:noble
+        OPENCODE_VERSION: latest
+        CLAUDE_CODE_VERSION: stable
+        PI_DEV_VERSION: latest
+    # Lets the container reach a model server running on the host (llama-server on :8080).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # For dataset-driven offline mocks: the entrypoint iptables-redirects outbound HTTP/HTTPS
+    # into mitmproxy when the dataset has a "mocks" section (see docker/capture).
+    cap_add:
+      - NET_ADMIN
+    volumes:
+      - ./example/configs-examples:/work                  # configs + result/ + logs/
+      - ./example/datasets-examples:/data                 # datasets (referenced as /data/<file>.json)
+      - ./.agents/skills:/work/.agents/skills         # skills

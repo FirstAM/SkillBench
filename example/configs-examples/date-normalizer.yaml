@@ -1,0 +1,19 @@
+# Docker config (container paths /data, /work, host.docker.internal).
+# Fields & client options: see example/config.schema.yaml  (autotune: skillbench tune -c ...)
+skill: date-normalizer
+dataset: /data/date-normalizer.json
+skill_path: /work/.agents/skills/date-normalizer/SKILL.md
+debug: false
+orchestrator:
+  client: openai-api
+  model: ollama-cpp/gemma-4-12B-it-qat-UD-Q4_K_XL
+  options:
+    base_url: http://host.docker.internal:8080/v1
+    auth:
+      api_key: local
+harnesses:
+  - client: opencode
+    model: ollama-cpp/gemma-4-12B-it-qat-UD-Q4_K_XL
+    options:
+      timeout: 300
+      base_url: http://host.docker.internal:8080
