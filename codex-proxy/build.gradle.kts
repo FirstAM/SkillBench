@@ -12,6 +12,7 @@ val ktorVersion = "3.3.1"
 
 dependencies {
     implementation(project(":proxy-core"))
+    runtimeOnly(project(":codex-proxy-ui"))
 
     testImplementation(kotlin("test"))
     testImplementation("io.ktor:ktor-server-test-host:$ktorVersion")

@@ -1,3 +1,3 @@
 rootProject.name = "skillbench"
 
-include(":proxy-core", ":claude-proxy", ":codex-proxy")
+include(":proxy-core", ":claude-proxy", ":codex-proxy", ":codex-proxy-ui")

@@ -1,0 +1,367 @@
+{
+ "updatedAt": 1797789200,
+ "since": 1797238800,
+ "limit": {
+  "usedPercent": 68,
+  "resetsAt": 1797843600
+ },
+ "rows": [
+  {
+   "day": 0,
+   "harness": "Claude Code",
+   "model": "gpt-6.2-sol",
+   "session": "2ac9e84b9fd1",
+   "tokens": {
+    "inputTokens": 70587,
+    "cachedInputTokens": 46587,
+    "outputTokens": 11492,
+    "reasoningOutputTokens": 1838,
+    "cacheWriteInputTokens": 0,
+    "totalTokens": 82079
+   },
+   "requests": 28,
+   "measured": 28,
+   "estimatedPercent": 2
+  },
+  {
+   "day": 1,
+   "harness": "Claude Code",
+   "model": "gpt-6.2-sol",
+   "session": "2ac9e84b9fd1",
+   "tokens": {
+    "inputTokens": 131662,
+    "cachedInputTokens": 86896,
+    "outputTokens": 21434,
+    "reasoningOutputTokens": 3429,
+    "cacheWriteInputTokens": 0,
+    "totalTokens": 153096
+   },
+   "requests": 51,
+   "measured": 51,
+   "estimatedPercent": 3
+  },
+  {
+   "day": 2,
+   "harness": "Claude Code",
+   "model": "gpt-6.2-astra",
+   "session": "2ac9e84b9fd1",
+   "tokens": {
+    "inputTokens": 50837,
+    "cachedInputTokens": 33552,
+    "outputTokens": 8276,
+    "reasoningOutputTokens": 1324,
+    "cacheWriteInputTokens": 0,
+    "totalTokens": 59113
+   },
+   "requests": 20,
+   "measured": 20,
+   "estimatedPercent": 1
+  },
+  {
+   "day": 3,
+   "harness": "Claude Code",
+   "model": "gpt-6.2-sol",
+   "session": "2ac9e84b9fd1",
+   "tokens": {
+    "inputTokens": 98151,
+    "cachedInputTokens": 64779,
+    "outputTokens": 15979,
+    "reasoningOutputTokens": 2556,
+    "cacheWriteInputTokens": 0,
+    "totalTokens": 114130
+   },
+   "requests": 38,
+   "measured": 38,
+   "estimatedPercent": 2
+  },
+  {
+   "day": 4,
+   "harness": "Claude Code",
+   "model": "gpt-6.2-sol",
+   "session": "bf34dbb3a164",
+   "tokens": {
+    "inputTokens": 183306,
+    "cachedInputTokens": 120981,
+    "outputTokens": 29841,
+    "reasoningOutputTokens": 4774,
+    "cacheWriteInputTokens": 0,
+    "totalTokens": 213147
+   },
+   "requests": 71,
+   "measured": 71,
+   "estimatedPercent": 4
+  },
+  {
+   "day": 5,
+   "harness": "Claude Code",
+   "model": "gpt-6.2-sol",
+   "session": "bf34dbb3a164",
+   "tokens": {
+    "inputTokens": 126561,
+    "cachedInputTokens": 83530,
+    "outputTokens": 20603,
+    "reasoningOutputTokens": 3296,
+    "cacheWriteInputTokens": 0,
+    "totalTokens": 147164
+   },
+   "requests": 49,
+   "measured": 49,
+   "estimatedPercent": 3
+  },
+  {
+   "day": 6,
+   "harness": "Claude Code",
+   "model": "gpt-6.2-sol",
+   "session": "bf34dbb3a164",
+   "tokens": {
+    "inputTokens": 80995,
+    "cachedInputTokens": 53456,
+    "outputTokens": 13186,
+    "reasoningOutputTokens": 2109,
+    "cacheWriteInputTokens": 0,
+    "totalTokens": 94181
+   },
+   "requests": 32,
+   "measured": 32,
+   "estimatedPercent": 2
+  },
+  {
+   "day": 0,
+   "harness": "OpenCode",
+   "model": "gpt-6.2-astra",
+   "session": "7b2193cd56f0",
+   "tokens": {
+    "inputTokens": 41374,
+    "cachedInputTokens": 29789,
+    "outputTokens": 6736,
+    "reasoningOutputTokens": 1077,
+    "cacheWriteInputTokens": 0,
+    "totalTokens": 48110
+   },
+   "requests": 16,
+   "measured": 16,
+   "estimatedPercent": 1
+  },
+  {
+   "day": 1,
+   "harness": "OpenCode",
+   "model": "gpt-6.2-astra",
+   "session": "7b2193cd56f0",
+   "tokens": {
+    "inputTokens": 55149,
+    "cachedInputTokens": 39707,
+    "outputTokens": 8978,
+    "reasoningOutputTokens": 1436,
+    "cacheWriteInputTokens": 0,
+    "totalTokens": 64127
+   },
+   "requests": 22,
+   "measured": 22,
+   "estimatedPercent": 1
+  },
+  {
+   "day": 2,
+   "harness": "OpenCode",
+   "model": "gpt-6.3-astra",
+   "session": "7b2193cd56f0",
+   "tokens": {
+    "inputTokens": 37103,
+    "cachedInputTokens": 26714,
+    "outputTokens": 6041,
+    "reasoningOutputTokens": 966,
+    "cacheWriteInputTokens": 0,
+    "totalTokens": 43144
+   },
+   "requests": 15,
+   "measured": 15,
+   "estimatedPercent": 1
+  },
+  {
+   "day": 3,
+   "harness": "OpenCode",
+   "model": "gpt-6.2-astra",
+   "session": "7b2193cd56f0",
+   "tokens": {
+    "inputTokens": 90438,
+    "cachedInputTokens": 65115,
+    "outputTokens": 14723,
+    "reasoningOutputTokens": 2355,
+    "cacheWriteInputTokens": 0,
+    "totalTokens": 105161
+   },
+   "requests": 35,
+   "measured": 35,
+   "estimatedPercent": 2
+  },
+  {
+   "day": 4,
+   "harness": "OpenCode",
+   "model": "gpt-6.2-astra",
+   "session": "a817ea29edb3",
+   "tokens": {
+    "inputTokens": 70673,
+    "cachedInputTokens": 50884,
+    "outputTokens": 11505,
+    "reasoningOutputTokens": 1840,
+    "cacheWriteInputTokens": 0,
+    "totalTokens": 82178
+   },
+   "requests": 28,
+   "measured": 28,
+   "estimatedPercent": 2
+  },
+  {
+   "day": 5,
+   "harness": "OpenCode",
+   "model": "gpt-6.2-astra",
+   "session": "a817ea29edb3",
+   "tokens": {
+    "inputTokens": 82727,
+    "cachedInputTokens": 59563,
+    "outputTokens": 13468,
+    "reasoningOutputTokens": 2154,
+    "cacheWriteInputTokens": 0,
+    "totalTokens": 96195
+   },
+   "requests": 32,
+   "measured": 32,
+   "estimatedPercent": 2
+  },
+  {
+   "day": 6,
+   "harness": "OpenCode",
+   "model": "gpt-6.2-astra",
+   "session": "a817ea29edb3",
+   "tokens": {
+    "inputTokens": 33722,
+    "cachedInputTokens": 24279,
+    "outputTokens": 5490,
+    "reasoningOutputTokens": 878,
+    "cacheWriteInputTokens": 0,
+    "totalTokens": 39212
+   },
+   "requests": 13,
+   "measured": 13,
+   "estimatedPercent": 1
+  },
+  {
+   "day": 0,
+   "harness": "Pi",
+   "model": "gpt-6.3-astra",
+   "session": "b3e39f131aac",
+   "tokens": {
+    "inputTokens": 21621,
+    "cachedInputTokens": 16864,
+    "outputTokens": 3520,
+    "reasoningOutputTokens": 563,
+    "cacheWriteInputTokens": 0,
+    "totalTokens": 25141
+   },
+   "requests": 9,
+   "measured": 9,
+   "estimatedPercent": null
+  },
+  {
+   "day": 1,
+   "harness": "Pi",
+   "model": "gpt-6.3-astra",
+   "session": "b3e39f131aac",
+   "tokens": {
+    "inputTokens": 27655,
+    "cachedInputTokens": 21570,
+    "outputTokens": 4503,
+    "reasoningOutputTokens": 720,
+    "cacheWriteInputTokens": 0,
+    "totalTokens": 32158
+   },
+   "requests": 11,
+   "measured": 11,
+   "estimatedPercent": 1
+  },
+  {
+   "day": 2,
+   "harness": "Pi",
+   "model": "gpt-6.2-sol",
+   "session": "b3e39f131aac",
+   "tokens": {
+    "inputTokens": 12190,
+    "cachedInputTokens": 9508,
+    "outputTokens": 1985,
+    "reasoningOutputTokens": 317,
+    "cacheWriteInputTokens": 0,
+    "totalTokens": 14175
+   },
+   "requests": 5,
+   "measured": 5,
+   "estimatedPercent": null
+  },
+  {
+   "day": 3,
+   "harness": "Pi",
+   "model": "gpt-6.3-astra",
+   "session": "b3e39f131aac",
+   "tokens": {
+    "inputTokens": 18225,
+    "cachedInputTokens": 14215,
+    "outputTokens": 2967,
+    "reasoningOutputTokens": 474,
+    "cacheWriteInputTokens": 0,
+    "totalTokens": 21192
+   },
+   "requests": 7,
+   "measured": 7,
+   "estimatedPercent": null
+  },
+  {
+   "day": 4,
+   "harness": "Pi",
+   "model": "gpt-6.3-astra",
+   "session": "c12ce502448e",
+   "tokens": {
+    "inputTokens": 46619,
+    "cachedInputTokens": 36362,
+    "outputTokens": 7590,
+    "reasoningOutputTokens": 1214,
+    "cacheWriteInputTokens": 0,
+    "totalTokens": 54209
+   },
+   "requests": 18,
+   "measured": 18,
+   "estimatedPercent": 1
+  },
+  {
+   "day": 5,
+   "harness": "Pi",
+   "model": "gpt-6.3-astra",
+   "session": "c12ce502448e",
+   "tokens": {
+    "inputTokens": 19974,
+    "cachedInputTokens": 15579,
+    "outputTokens": 3252,
+    "reasoningOutputTokens": 520,
+    "cacheWriteInputTokens": 0,
+    "totalTokens": 23226
+   },
+   "requests": 8,
+   "measured": 8,
+   "estimatedPercent": null
+  },
+  {
+   "day": 6,
+   "harness": "Pi",
+   "model": "gpt-6.3-astra",
+   "session": "c12ce502448e",
+   "tokens": {
+    "inputTokens": 9668,
+    "cachedInputTokens": 7541,
+    "outputTokens": 1575,
+    "reasoningOutputTokens": 252,
+    "cacheWriteInputTokens": 0,
+    "totalTokens": 11243
+   },
+   "requests": 4,
+   "measured": 4,
+   "estimatedPercent": null
+  }
+ ]
+}

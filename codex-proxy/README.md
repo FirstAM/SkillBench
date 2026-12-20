@@ -32,7 +32,7 @@ curl http://127.0.0.1:8091/v1/messages \
 
 Both APIs return all visible Codex models at `GET /v1/models`. Pick an ID from `data[].id`.
 Use port 8092 for the OpenAI example. Listing models does not start a conversation.
-In `exec` mode the proxy launches a temporary app-server for the lookup.
+In `exec` mode the proxy starts an app-server on demand for model and limit lookups.
 Codex omits creation dates, so the proxy uses the Unix epoch for those fields.
 
 ## Options
@@ -97,6 +97,23 @@ the summary and the remaining messages, even when the session ID stays the same.
 
 ## Token usage
 
+Open [Usage](http://127.0.0.1:8091/usage) or [Demo](http://127.0.0.1:8091/usage/demo).
+The [UI module](../codex-proxy-ui) starts with the API on the same host and port.
+Use port 8092 for the OpenAI example. Anyone with access to the proxy can view
+the statistics. Demo data is static and never queries your account.
+
+The gauge shows the account's weekly Codex limit. The proxy samples the counter
+around requests. Each observed percentage point is shared between overlapping
+requests in proportion to their tokens. This estimate can include other activity
+on the account or miss delayed counter updates. A dash means no measurable change.
+Without a weekly limit the chart covers the last seven days.
+
+Both proxy processes share daily records in `.codex-proxy/usage/history/`.
+The dashboard includes successful requests with reported usage since this feature
+was installed. Records contain token counts, time, model, detected harness, a short
+session hash when available, and counter samples. Older lifetime totals have no dates.
+Use separate working directories for different Codex accounts.
+
 Find `session=...` in the proxy log and use that prefix to read the session total.
 
 ```bash
@@ -105,8 +122,8 @@ cat .codex-proxy/usage/"$prefix"*.json
 ```
 
 The proxy keeps one file per hashed session ID across models, thread changes and restarts.
-Cached input and reasoning are already included in input and output. Without a unique
-session header the proxy only reports per-request usage. No prompts are stored here.
+Cached input and reasoning are already included in input and output. Requests without
+a unique session header are grouped separately in the UI. No prompts are stored here.
 
 Response `usage` covers the current request, including in-turn compaction reported by Codex.
 For streaming Chat Completions set `"stream_options":{"include_usage":true}`.

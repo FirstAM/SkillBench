@@ -15,6 +15,7 @@ import skillbench.proxy.domain.AvailableModel
 import skillbench.proxy.domain.CodexFailure
 import skillbench.proxy.domain.CompletionRequest
 import skillbench.proxy.domain.CompletionResult
+import skillbench.proxy.domain.WeeklyLimit
 import skillbench.proxy.domain.ThreadConfig
 import skillbench.proxy.infrastructure.StructuredOutput
 
@@ -37,6 +38,11 @@ internal class AppServerClient(binary: String, store: SessionStore, usageStore: 
     suspend fun complete(request: CompletionRequest, effort: String?): CompletionResult {
         initialize()
         return threads.complete(request, effort)
+    }
+
+    suspend fun weeklyLimit(): WeeklyLimit? {
+        initialize()
+        return AppServerProtocol.weeklyLimit(exchange("account/rateLimits/read", buildJsonObject {}))
     }
 
     suspend fun listModels(): List<AvailableModel> {

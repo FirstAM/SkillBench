@@ -26,7 +26,6 @@ internal class ThreadManager(
 ) {
     private val sessions = SessionCache(client::unsubscribe)
     private val busySessions = ConcurrentHashMap.newKeySet<String>()
-
     private val activeThreads = ConcurrentHashMap<String, ActiveTurn>()
 
     suspend fun complete(request: CompletionRequest, effort: String?): CompletionResult {

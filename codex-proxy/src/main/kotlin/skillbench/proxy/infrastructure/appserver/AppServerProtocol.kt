@@ -5,6 +5,7 @@ import kotlinx.serialization.json.*
 import skillbench.proxy.domain.CompletionRequest
 import skillbench.proxy.domain.ThreadConfig
 import skillbench.proxy.domain.TokenUsage
+import skillbench.proxy.domain.WeeklyLimit
 import skillbench.proxy.infrastructure.StructuredOutput
 
 internal object AppServerProtocol {
@@ -45,6 +46,37 @@ internal object AppServerProtocol {
         } catch (_: IllegalArgumentException) {
             null
         }
+    }
+
+    @Serializable
+    private data class Limits(
+        val rateLimits: Bucket? = null,
+        val rateLimitsByLimitId: Map<String, Bucket?>? = null,
+    )
+
+    @Serializable
+    private data class Bucket(
+        val limitId: String? = null,
+        val primary: Window? = null,
+        val secondary: Window? = null,
+    )
+
+    @Serializable
+    private data class Window(
+        val usedPercent: Int,
+        val windowDurationMins: Int? = null,
+        val resetsAt: Long? = null,
+    )
+
+    fun weeklyLimit(result: JsonObject): WeeklyLimit? {
+        val limits = json.decodeFromJsonElement<Limits>(result)
+        val bucket = limits.rateLimitsByLimitId?.get("codex")
+            ?: limits.rateLimits?.takeIf { it.limitId == null || it.limitId == "codex" }
+            ?: return null
+        val week = listOfNotNull(bucket.primary, bucket.secondary).firstOrNull {
+            it.windowDurationMins == 7 * 24 * 60 && it.usedPercent in 0..100 && it.resetsAt != null
+        } ?: return null
+        return WeeklyLimit(week.usedPercent, requireNotNull(week.resetsAt))
     }
 
     @Serializable

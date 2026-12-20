@@ -20,6 +20,12 @@ internal class ConversationHistory<T>(
     private val encodeDelta: (List<T>, List<String>) -> String,
 ) : Conversation {
     override val messageCount = messages.size
+    override val harness = when (sessionId.substringBefore(':')) {
+        "X-Claude-Code-Session-Id" -> "Claude Code"
+        "X-OpenCode-Session-Id" -> "OpenCode"
+        "session_id" -> "Pi"
+        else -> null
+    }
     override val sessionKey = fingerprintOf(sessionId)
     override val key = fingerprintOf(sessionId, protocol, model, instructions)
 

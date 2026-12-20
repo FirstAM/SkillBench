@@ -10,13 +10,16 @@ import skillbench.proxy.domain.CodexBackend
 import skillbench.proxy.domain.CodexFailure
 import skillbench.proxy.domain.CompletionRequest
 import skillbench.proxy.domain.CompletionResult
+import skillbench.proxy.domain.LimitSource
 import skillbench.proxy.domain.ModelCatalog
+import skillbench.proxy.domain.WeeklyLimit
+import kotlin.time.Duration.Companion.milliseconds
 
 internal class AppServerBackend(
     private val binary: String,
     private val store: SessionStore,
     private val usageStore: UsageStore = UsageStore { _, _ -> },
-) : CodexBackend, ModelCatalog, AutoCloseable {
+) : CodexBackend, ModelCatalog, LimitSource, AutoCloseable {
     private var connection: AppServerClient? = null
     private var closed = false
 
@@ -25,9 +28,13 @@ internal class AppServerBackend(
             connected().complete(request, effort)
         }
 
+    override suspend fun weeklyLimit(): WeeklyLimit? = withContext(Dispatchers.IO) {
+        withTimeoutOrNull(4000L.milliseconds) { connected().weeklyLimit() }
+    }
+
     override suspend fun listModels(): List<AvailableModel> = withContext(Dispatchers.IO) {
         // Skillbench waits up to five seconds for its model availability check.
-        withTimeoutOrNull(4000L) { connected().listModels() }
+        withTimeoutOrNull(4000L.milliseconds) { connected().listModels() }
             ?: throw CodexFailure("Codex model list timed out", timeout = true)
     }
 

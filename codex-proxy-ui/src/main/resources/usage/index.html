@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Использование · Codex Proxy</title>
+  <link rel="stylesheet" href="/usage/style.css">
+  <script defer src="/usage/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap bar">
+      <div class="brand">
+        <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="9" fill="#5847d9"/>
+          <path d="M7.5 10 14 16l-6.5 6M16 22h8" stroke="white" fill="none" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        Codex Proxy
+      </div>
+      <span class="demo" hidden>Демо-данные</span>
+      <a id="switch" href="/usage/demo">Открыть демо</a>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="title">
+      <div>
+        <h1>Использование</h1>
+        <p id="period">Загружаем статистику…</p>
+      </div>
+      <div class="update">
+        <small id="updated" aria-live="polite"></small>
+        <button id="refresh" type="button">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="2" aria-hidden="true">
+            <path d="M20 5v6h-6M4 19v-6h6M20 11a8 8 0 0 0-14-4M4 13a8 8 0 0 0 14 4"/>
+          </svg>
+          Обновить
+        </button>
+      </div>
+    </div>
+    <p id="error" role="alert" hidden>Не удалось загрузить статистику. Проверьте подключение к прокси и обновите страницу.</p>
+    <div class="overview">
+      <section class="quota">
+        <h2>Недельный лимит <span>Codex</span></h2>
+        <div class="gauge">
+          <svg id="dial" viewBox="0 0 300 202" aria-hidden="true"></svg>
+          <div class="readout"><strong id="percent">—</strong><span id="caption">израсходовано</span></div>
+        </div>
+        <div class="quota-row"><i class="dot"></i>Через прокси <span class="hint">оценка</span><b id="estimated">—</b></div>
+        <div class="quota-row"><i class="dot other"></i>Без привязки<b id="unknown">—</b></div>
+        <p id="reset"></p>
+      </section>
+      <section class="traffic">
+        <h2>Токены прокси</h2>
+        <div class="total"><strong id="tokens">—</strong><span id="requests"></span></div>
+        <div id="chart" aria-label="Расход токенов за семь дней"></div>
+        <div id="legend"></div>
+      </section>
+    </div>
+    <section class="details">
+      <div class="subhead">
+        <h2>Разбивка расхода</h2>
+        <div class="tabs" role="group" aria-label="Группировка">
+          <button data-key="harness" aria-pressed="true">Харнессы</button>
+          <button data-key="model" aria-pressed="false">Модели</button>
+          <button data-key="session" aria-pressed="false">Сессии</button>
+        </div>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead><tr>
+            <th id="group">Харнесс</th><th>Запросы</th><th>Вход</th><th>Из кеша</th><th>Выход</th>
+            <th><span class="long">Всего токенов</span><span class="short">Токены</span></th><th>Лимит<span class="long">, оценка</span></th>
+          </tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div id="empty" hidden>За этот период запросов пока нет. Отправьте запрос через прокси и обновите статистику.</div>
+      <p class="note" id="coverage"></p>
+    </section>
+    <details>
+      <summary>Как считается расход лимита?</summary>
+      <p>Codex показывает процент использования всего аккаунта. Прокси сравнивает целые проценты до и после запроса. Одно и то же изменение делится между пересекающимися запросами пропорционально токенам. Параллельная работа в других приложениях и задержки счётчика влияют на точность.</p>
+      <p>«Без привязки» включает расход, который нельзя связать с запросами прокси. Прочерк означает, что измерений недостаточно или счётчик не изменился. Токены из кеша входят во входные, токены рассуждений — в выходные.</p>
+    </details>
+  </main>
+</body>
+</html>

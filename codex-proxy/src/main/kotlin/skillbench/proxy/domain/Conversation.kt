@@ -2,6 +2,7 @@ package skillbench.proxy.domain
 
 // The HTTP adapter knows how its harness represents the previous assistant response.
 internal interface Conversation {
+    val harness: String? get() = null
     val sessionKey: String
     val key: String
     val messageCount: Int

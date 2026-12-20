@@ -10,6 +10,7 @@ import io.ktor.server.response.respond
 import java.io.IOException
 import skillbench.proxy.api.anthropic.anthropicRoutes
 import skillbench.proxy.api.openai.openAiRoutes
+import skillbench.proxy.application.UsageDashboard
 import skillbench.proxy.config.ApiContract
 import skillbench.proxy.domain.AvailableModel
 import skillbench.proxy.domain.CodexFailure
@@ -23,6 +24,7 @@ internal typealias Complete = suspend (CompletionRequest) -> CompletionResult
 internal fun Application.codexModule(
     contract: ApiContract,
     catalog: ModelCatalog = ModelCatalog { emptyList() },
+    usage: UsageDashboard? = null,
     complete: Complete,
 ) {
     val debug = System.getenv("CODEX_PROXY_DEBUG").toBoolean()
@@ -31,6 +33,7 @@ internal fun Application.codexModule(
         environment.log.warn("[proxy] DEBUG enabled. Logs include prompts, responses and tool arguments.")
     }
     proxyHttp(wireJson) {
+        usage?.let { usageRoutes(it) }
         when (contract) {
             ApiContract.ANTHROPIC -> anthropicRoutes(complete, catalog, debug)
             ApiContract.OPENAI -> openAiRoutes(complete, catalog, debug)
