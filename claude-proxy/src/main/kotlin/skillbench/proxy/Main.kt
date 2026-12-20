@@ -1,32 +1,14 @@
 package skillbench.proxy
 
 import io.ktor.http.HttpStatusCode
-import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
-import io.ktor.server.application.install
-import io.ktor.server.cio.CIO
-import io.ktor.server.engine.embeddedServer
-import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
-import io.ktor.server.response.respondText
-import io.ktor.server.routing.get
-import io.ktor.server.routing.post
-import io.ktor.server.routing.routing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import java.util.UUID
 import kotlin.system.measureTimeMillis
-
-// Which contracts the proxy serves. Selected by a launch argument: anthropic | openai | both.
-enum class Contract {
-    ANTHROPIC, OPENAI, BOTH;
-
-    val servesAnthropic: Boolean get() = this != OPENAI
-    val servesOpenAi: Boolean get() = this != ANTHROPIC
-}
 
 // Local LLM API proxy on top of the claude CLI.
 // Contracts: Anthropic Messages (POST /v1/messages) and OpenAI Chat Completions
@@ -36,33 +18,15 @@ enum class Contract {
 //
 // Run: claude-proxy [anthropic|openai|both] [port]   (default both, 8090)
 fun main(args: Array<String>) {
-    val contract = args.firstNotNullOfOrNull { arg -> Contract.entries.firstOrNull { it.name.equals(arg, ignoreCase = true) } }
-        ?: Contract.BOTH
-    val port = args.firstNotNullOfOrNull { it.toIntOrNull() }
-        ?: System.getenv("CLAUDE_PROXY_PORT")?.toIntOrNull()
-        ?: 8090
-
-    embeddedServer(CIO, port = port) { proxyModule(contract, ClaudeCliRunner()) }
-        .start(wait = true)
+    startProxy(args, "CLAUDE_PROXY_PORT", 8090, "0.0.0.0") { proxyModule(it, ClaudeCliRunner()) }
 }
 
 fun Application.proxyModule(contract: Contract = Contract.BOTH, runner: CompletionRunner) {
-    install(ContentNegotiation) {
-        json(Json { ignoreUnknownKeys = true; encodeDefaults = true })
-    }
-    environment.log.info("[proxy] contracts: ${if (contract == Contract.BOTH) "anthropic + openai" else contract.name.lowercase()}")
-
-    routing {
-        get("/health") {
-            call.respondText("ok")
-        }
-
-        if (contract.servesAnthropic) {
-            post("/v1/messages") { handleAnthropic(call, runner) }
-        }
-        if (contract.servesOpenAi) {
-            post("/v1/chat/completions") { handleOpenAi(call, runner) }
-            post("/v1/responses") { handleResponses(call, runner) }
+    proxyRoutes(contract) { call, endpoint ->
+        when (endpoint) {
+            Endpoint.MESSAGES -> handleAnthropic(call, runner)
+            Endpoint.CHAT -> handleOpenAi(call, runner)
+            Endpoint.RESPONSES -> handleResponses(call, runner)
         }
     }
 }

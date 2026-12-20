@@ -4,7 +4,8 @@ A benchmark runs a skill against a dataset and scores it with the judge.
 
 ## Start llama-server
 
-Both the judge and the harness use a local model server on `:8080`. Start it before any run:
+For the default Docker example, start the local model server on `:8080`.
+For Codex, skip this step and see [Compare harnesses with Codex](#compare-harnesses-with-codex).
 
 ```bash
 llama-server -m ~/models/gemma-4-12B-it-qat-UD-Q4_K_XL.gguf \
@@ -141,3 +142,62 @@ java -jar app/skillbench.jar run -c example/configs-examples/eval-probe-pass.yam
 In this config the judge talks to claude-proxy on `localhost:8090` — start it
 (`./gradlew :claude-proxy:run`), or point `orchestrator.options.base_url` at the llama-server
 (`http://localhost:8080/v1`) to judge with the local model directly.
+
+## Compare harnesses with Codex
+
+The [local example](../example/configs-examples/codex-proxy.yaml) runs Claude Code, OpenCode
+and Pi against the same model. It also uses Codex as the judge. You can change the judge
+independently. Install the three clients or remove unused entries from `harnesses`.
+
+Sign in with `codex login` and start the proxy from the project root in one terminal.
+
+```bash
+./gradlew :codex-proxy:run
+```
+
+The proxy logs the selected executable at startup. A nonblank `CODEX_BIN` takes priority.
+Otherwise, on macOS it uses the executable bundled with ChatGPT in `/Applications` when
+available. On other platforms or when the bundled executable is missing or not executable,
+it runs `codex` from `PATH`.
+
+The proxy logs a request ID, route, model, prompt length, tool count, streaming mode,
+HTTP status, elapsed time, answer length and requested tool names. Failures include
+a short reason and the CLI exit code when available.
+
+To include full prompts and responses, start the proxy with
+`CODEX_PROXY_DEBUG=true ./gradlew :codex-proxy:run`. These logs can contain sensitive
+conversation history, tool arguments and results. Restart without the variable to disable it.
+
+In another terminal, check the server and run the benchmark.
+
+```bash
+curl http://127.0.0.1:8091/health
+./gradlew :jar
+java -jar app/skillbench.jar run -c example/configs-examples/codex-proxy.yaml
+```
+
+Use a model available to your Codex account. The proxy reads `model` on each request.
+The `codex/` prefix in OpenCode and Pi selects a local provider. Claude Code takes the bare ID.
+To use a client's own account, omit its `base_url` and select a model from its native provider.
+Cursor only supports its own backend.
+
+| Client | Protocol | Path |
+| --- | --- | --- |
+| Claude Code | Anthropic Messages | `/v1/messages` |
+| OpenCode | OpenAI Chat Completions | `/v1/chat/completions` |
+| Pi | OpenAI Responses | `/responses` or `/v1/responses` |
+
+The default is `both`. Use `--args="anthropic 8092"` or `--args="openai 8092"` to select
+one protocol family and port. The port argument overrides `CODEX_PROXY_PORT`.
+The server binds to loopback by default and ignores authentication headers. Only change
+`CODEX_PROXY_HOST` on a trusted network. Anyone who can reach the proxy can use your Codex quota.
+
+Each turn starts a fresh read-only `codex exec` in a temporary directory with shell tools
+disabled and user config ignored. The conversation, tool definitions and results go to Codex.
+The harness executes the requested tools with its own permissions. Only run trusted benchmarks.
+The CLI adds its own instructions, so these runs measure the combined harness and Codex behavior.
+
+The proxy supports text and named function calls with complete history. It sends server-sent
+events after Codex returns the structured turn. Token counters are placeholders (zero).
+Token limits and sampling settings are ignored. Client output schemas are prompt instructions.
+There is no server-side conversation storage. A CLI call times out after 300 seconds.

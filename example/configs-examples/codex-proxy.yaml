@@ -1,0 +1,19 @@
+# Local comparison. Start :codex-proxy:run first. Use a model available to your Codex login.
+skill: eval-probe-pass
+dataset: example/datasets-examples/eval-probe-pass.json
+orchestrator:
+  client: openai-api
+  model: gpt-6.2-sol
+  options:
+    base_url: http://127.0.0.1:8091/v1
+    auth: { api_key: local }
+harnesses:
+  - client: claude-code
+    model: gpt-6.2-sol
+    options: { base_url: http://127.0.0.1:8091, timeout: 600 }
+  - client: opencode
+    model: codex/gpt-6.2-sol
+    options: { base_url: http://127.0.0.1:8091, timeout: 600 }
+  - client: pi
+    model: codex/gpt-6.2-sol
+    options: { base_url: http://127.0.0.1:8091, timeout: 600 }

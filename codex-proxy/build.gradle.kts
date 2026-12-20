@@ -1,0 +1,30 @@
+plugins {
+    kotlin("jvm")
+    application
+}
+
+repositories {
+    mavenCentral()
+}
+
+val ktorVersion = "3.3.1"
+
+dependencies {
+    implementation(project(":proxy-core"))
+
+    testImplementation(kotlin("test"))
+    testImplementation("io.ktor:ktor-server-test-host:$ktorVersion")
+    testImplementation("io.ktor:ktor-client-content-negotiation:$ktorVersion")
+}
+
+kotlin {
+    jvmToolchain(21)
+}
+
+application {
+    mainClass.set("skillbench.proxy.CodexMainKt")
+}
+
+tasks.test {
+    useJUnitPlatform()
+}
