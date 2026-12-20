@@ -1,5 +1,6 @@
 plugins {
     kotlin("jvm")
+    kotlin("plugin.serialization")
     application
 }
 
@@ -22,9 +23,14 @@ kotlin {
 }
 
 application {
-    mainClass.set("skillbench.proxy.CodexMainKt")
+    mainClass.set("skillbench.proxy.MainKt")
 }
 
 tasks.test {
     useJUnitPlatform()
+}
+
+tasks.named<JavaExec>("run") {
+    workingDir(rootProject.projectDir)
+    standardInput = System.`in`
 }

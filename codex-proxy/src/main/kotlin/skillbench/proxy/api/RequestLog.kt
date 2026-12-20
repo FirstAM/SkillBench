@@ -1,8 +1,8 @@
-package skillbench.proxy
+package skillbench.proxy.api
 
 import io.ktor.http.HttpStatusCode
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import skillbench.proxy.domain.CompletionResult
 import kotlin.time.TimeSource
 
 internal class RequestLog(
@@ -15,21 +15,36 @@ internal class RequestLog(
     private val prefix = "[proxy][${id("").take(8)}]"
     private val route = "POST ${label(path)}"
 
-    fun received(turn: Turn) {
+    fun received(request: ApiRequest) {
+        val turn = request.completion
+        val context = turn.conversation?.let { " session=${it.sessionKey.take(12)} context=${it.key.take(8)}" }.orEmpty()
         info("$prefix → $route model=${label(turn.model)} prompt=${turn.prompt.length} chars " +
-            "tools=${turn.toolCount} stream=${turn.stream}")
+            "tools=${request.toolCount} stream=${request.stream}$context")
         if (debug) {
+            turn.developerInstructions?.let { info("$prefix [DEBUG] developerInstructions=${JsonPrimitive(it)}") }
             info("$prefix [DEBUG] prompt=${JsonPrimitive(turn.prompt)}")
         }
     }
 
-    fun completed(answer: Answer, body: JsonObject) {
+    fun completed(answer: CompletionResult, body: () -> String) {
+        answer.window?.let { window ->
+            val thread = when {
+                window.restored -> "restored"
+                window.reused -> "reused"
+                else -> "new"
+            }
+            info("$prefix thread=$thread messages=${window.sent}/${window.total} sent=${window.promptChars} chars")
+        }
+        answer.usage?.let {
+            info("$prefix tokens=${it.totalTokens} input=${it.inputTokens} cached=${it.cachedInputTokens} " +
+                "output=${it.outputTokens} reasoning=${it.reasoningOutputTokens}")
+        }
         info("$prefix ← 200 OK duration=${started.elapsedNow().inWholeMilliseconds}ms response=${answer.text.length} chars")
         for (call in answer.calls) {
             info("$prefix tool_call=${label(call.name)}")
         }
         if (debug) {
-            info("$prefix [DEBUG] response=$body")
+            info("$prefix [DEBUG] response=${body()}")
         }
     }
 

@@ -1,0 +1,107 @@
+package skillbench.proxy.infrastructure.appserver
+
+import kotlinx.coroutines.*
+import kotlinx.serialization.json.*
+import skillbench.proxy.application.CompleteRequest
+import skillbench.proxy.domain.AvailableModel
+import skillbench.proxy.domain.CodexFailure
+import skillbench.proxy.domain.CompletionRequest
+import skillbench.proxy.infrastructure.FileSessionStore
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.*
+import kotlin.time.Duration.Companion.seconds
+
+class AppServerBackendTest {
+    private fun JsonObject.string(key: String) = getValue(key).jsonPrimitive.content
+
+    private fun turn(text: String) = CompletionRequest("demo", text)
+
+    private fun scenario(test: suspend (AppServerBackend, File) -> Unit) = runBlocking {
+        val dir = Files.createTempDirectory("app-server-test").toFile()
+        try {
+            val script = dir.resolve("codex")
+            script.writeText(requireNotNull(javaClass.getResource("/fake-app-server.sh")).readText())
+            assertTrue(script.setExecutable(true))
+            AppServerBackend(script.path, FileSessionStore(dir.toPath().resolve("sessions"))).use { test(it, dir.resolve("codex.log")) }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    private suspend fun File.awaitLines(condition: (List<String>) -> Boolean): List<String> = withTimeout(3000) {
+        var lines = emptyList<String>()
+        while (!condition(lines)) {
+            delay(10)
+            if (isFile) lines = readLines()
+        }
+        lines
+    }
+
+    @Test
+    fun multilinePromptTravelsInOneCommand() = scenario { runner, log ->
+        val prompt = (1..10_000).joinToString("\n") { "line $it" }
+        assertEquals("done", runner.complete(turn(prompt), null).text)
+        val command = log.readLines().single { "turn/start" in it }
+        val params = Json.parseToJsonElement(command).jsonObject.getValue("params").jsonObject
+        val input = params.getValue("input").jsonArray.single().jsonObject
+        assertEquals(prompt, input.string("text"))
+    }
+
+    @Test
+    fun modelListReadsAllPagesWithoutStartingAThread() = scenario { runner, log ->
+        val models = runner.listModels()
+        assertEquals(listOf(AvailableModel("alpha", "Alpha"), AvailableModel("beta", "beta")), models)
+        val lines = log.readLines()
+        assertEquals(2, lines.count { "model/list" in it })
+        assertTrue(lines.none { "thread/" in it || "turn/" in it })
+
+        assertEquals("done", runner.complete(turn("next"), null).text)
+        assertEquals(1, log.readLines().count { it.startsWith("start ") })
+    }
+
+    @Test
+    fun concurrentTurnsShareOneProcessAndFinishInReverseOrder() = scenario { runner, log ->
+        coroutineScope {
+            val first = async { runner.complete(turn("first-turn"), "low") }
+            log.awaitLines { lines -> lines.any { "first-turn" in it } }
+            val second = runner.complete(turn("second-turn"), "high")
+            assertEquals("second", second.text)
+            assertEquals("first", first.await().text)
+        }
+        val lines = log.awaitLines { lines -> lines.count { "thread/unsubscribe" in it } == 2 }
+        assertEquals(1, lines.count { it.startsWith("start ") })
+        val requests = lines.filter { it.startsWith("{") }.map { Json.parseToJsonElement(it).jsonObject }
+        fun params(method: String) = requests.filter { it.string("method") == method }.map { it.getValue("params").jsonObject }
+        assertEquals(1, params("initialize").size)
+        val starts = params("thread/start")
+        assertEquals(2, starts.size)
+        assertTrue(starts.all { it["ephemeral"] == JsonPrimitive(true) && it.string("sandbox") == "read-only" })
+        val turns = params("turn/start")
+        assertEquals(listOf("low", "high"), turns.map { it.string("effort") })
+        assertTrue(turns.all { "outputSchema" in it })
+        assertEquals(setOf("thread-1", "thread-2"), turns.map { it.string("threadId") }.toSet())
+        assertEquals(setOf("thread-1", "thread-2"), params("thread/unsubscribe").map { it.string("threadId") }.toSet())
+    }
+
+    @Test
+    fun timeoutInterruptsOnlyThatTurn() = scenario { runner, log ->
+        // A cold process may spend the entire deadline initializing, before a turn exists.
+        assertEquals("done", runner.complete(turn("warmup"), null).text)
+        val complete = CompleteRequest(runner, 1.seconds) { null }
+        assertTrue(assertFailsWith<CodexFailure> { complete.execute(turn("hang")) }.timeout)
+        val commands = log.awaitLines { lines -> lines.any { "turn/interrupt" in it } }
+        val interrupt = commands.single { "turn/interrupt" in it }
+        assertContains(interrupt, """"turnId":"turn-2"""")
+        assertEquals("done", runner.complete(turn("next"), null).text)
+        assertEquals(1, log.readLines().count { it.startsWith("start ") })
+    }
+
+    @Test
+    fun nextRequestRestartsAfterCrashWithoutReplayingThePreviousTurn() = scenario { runner, log ->
+        assertFailsWith<CodexFailure> { runner.complete(turn("crash"), null) }
+        assertEquals("done", runner.complete(turn("next"), null).text)
+        assertEquals(2, log.readLines().count { it.startsWith("start ") })
+        assertEquals(1, log.readLines().count { "crash" in it })
+    }
+}

@@ -1,11 +1,13 @@
-# Local comparison. Start :codex-proxy:run first. Use a model available to your Codex login.
+# Run each command in its own terminal. Use a model available to your Codex login.
+# ./gradlew :codex-proxy:run --args="anthropic 8091"
+# ./gradlew :codex-proxy:run --args="openai 8092"
 skill: eval-probe-pass
 dataset: example/datasets-examples/eval-probe-pass.json
 orchestrator:
   client: openai-api
   model: gpt-6.2-sol
   options:
-    base_url: http://127.0.0.1:8091/v1
+    base_url: http://127.0.0.1:8092/v1
     auth: { api_key: local }
 harnesses:
   - client: claude-code
@@ -13,7 +15,7 @@ harnesses:
     options: { base_url: http://127.0.0.1:8091, timeout: 600 }
   - client: opencode
     model: codex/gpt-6.2-sol
-    options: { base_url: http://127.0.0.1:8091, timeout: 600 }
+    options: { base_url: http://127.0.0.1:8092, timeout: 600 }
   - client: pi
     model: codex/gpt-6.2-sol
-    options: { base_url: http://127.0.0.1:8091, timeout: 600 }
+    options: { base_url: http://127.0.0.1:8092, timeout: 600 }

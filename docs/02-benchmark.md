@@ -149,11 +149,42 @@ The [local example](../example/configs-examples/codex-proxy.yaml) runs Claude Co
 and Pi against the same model. It also uses Codex as the judge. You can change the judge
 independently. Install the three clients or remove unused entries from `harnesses`.
 
-Sign in with `codex login` and start the proxy from the project root in one terminal.
+Sign in with `codex login`. Each proxy serves one API family. For the example,
+run the following commands in separate terminals from the project root.
 
 ```bash
-./gradlew :codex-proxy:run
+./gradlew :codex-proxy:run --args="anthropic 8091"
+./gradlew :codex-proxy:run --args="openai 8092"
 ```
+
+The default backend starts one `codex app-server` process on the first request.
+It [reuses threads](../codex-proxy/README.md#where-sessions-live) for matching harness sessions,
+sending only new messages to Codex after verifying the conversation prefix.
+Each client still sends its full history. Requests without a session ID use independent threads.
+After a restart, the first request for a session checks its disk checkpoint and the last
+completed Codex turn. If either check fails, the proxy sends the full history to a new thread.
+
+To choose the API family, backend and reasoning effort in the terminal:
+
+```bash
+./gradlew --console=plain :codex-proxy:run --args="--interactive"
+```
+
+Type a listed value or press Enter to keep the default. Use `/status`, `/reasoning high`
+or `/reasoning default` while the proxy is running. Changes apply to subsequent turns.
+The default leaves effort selection to Codex. Supported levels depend on the model.
+
+For an unattended run, pass a backend and an optional effort:
+
+```bash
+./gradlew :codex-proxy:run --args="app-server --reasoning=high"
+./gradlew :codex-proxy:run --args="exec"
+```
+
+These arguments override `CODEX_PROXY_BACKEND` and `CODEX_PROXY_REASONING`.
+The `exec` backend launches a fresh `codex exec --ignore-user-config` for every request.
+The app server can load user configuration. Use a dedicated Codex profile directory
+(`CODEX_HOME`) with its own login for reproducible runs.
 
 The proxy logs the selected executable at startup. A nonblank `CODEX_BIN` takes priority.
 Otherwise, on macOS it uses the executable bundled with ChatGPT in `/Applications` when
@@ -168,10 +199,11 @@ To include full prompts and responses, start the proxy with
 `CODEX_PROXY_DEBUG=true ./gradlew :codex-proxy:run`. These logs can contain sensitive
 conversation history, tool arguments and results. Restart without the variable to disable it.
 
-In another terminal, check the server and run the benchmark.
+In another terminal, check both servers and run the benchmark.
 
 ```bash
 curl http://127.0.0.1:8091/health
+curl http://127.0.0.1:8092/health
 ./gradlew :jar
 java -jar app/skillbench.jar run -c example/configs-examples/codex-proxy.yaml
 ```
@@ -187,17 +219,19 @@ Cursor only supports its own backend.
 | OpenCode | OpenAI Chat Completions | `/v1/chat/completions` |
 | Pi | OpenAI Responses | `/responses` or `/v1/responses` |
 
-The default is `both`. Use `--args="anthropic 8092"` or `--args="openai 8092"` to select
-one protocol family and port. The port argument overrides `CODEX_PROXY_PORT`.
-The server binds to loopback by default and ignores authentication headers. Only change
-`CODEX_PROXY_HOST` on a trusted network. Anyone who can reach the proxy can use your Codex quota.
+Without arguments the proxy serves `anthropic` on port 8091. The `openai` mode serves
+Chat Completions and Responses. The port argument overrides `CODEX_PROXY_PORT`.
+The old `both` mode is unavailable in codex-proxy.
+The server binds to `0.0.0.0` by default and ignores authentication headers. Anyone who
+can reach the proxy can use your Codex quota. Set `CODEX_PROXY_HOST=127.0.0.1` for local use only.
 
-Each turn starts a fresh read-only `codex exec` in a temporary directory with shell tools
-disabled and user config ignored. The conversation, tool definitions and results go to Codex.
+Both backends use a temporary working directory, read-only sandbox and disabled shell tools.
+The conversation, tool definitions and results go to Codex.
 The harness executes the requested tools with its own permissions. Only run trusted benchmarks.
 The CLI adds its own instructions, so these runs measure the combined harness and Codex behavior.
 
 The proxy supports text and named function calls with complete history. It sends server-sent
 events after Codex returns the structured turn. Token counters are placeholders (zero).
 Token limits and sampling settings are ignored. Client output schemas are prompt instructions.
-There is no server-side conversation storage. A CLI call times out after 300 seconds.
+Codex stores session history. The proxy writes a checkpoint after each successful session
+turn and restores it on demand for up to 24 hours. A CLI call times out after 300 seconds.
