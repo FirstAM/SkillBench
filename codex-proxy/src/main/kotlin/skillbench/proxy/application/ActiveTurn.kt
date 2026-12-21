@@ -3,9 +3,13 @@ package skillbench.proxy.application
 import kotlinx.coroutines.CompletableDeferred
 import skillbench.proxy.domain.CodexFailure
 import skillbench.proxy.domain.TokenUsage
+import skillbench.proxy.domain.TurnObserver
 
 // Notifications may arrive before the caller gets the turn/start response.
-internal class ActiveTurn(private val previousUsage: TokenUsage?) {
+internal class ActiveTurn(
+    private val previousUsage: TokenUsage?,
+    private val observer: TurnObserver? = null,
+) {
     private var expectedId: String? = null
     private val early = mutableListOf<Pair<String, () -> Unit>>()
     private var lastMessage: String? = null
@@ -47,16 +51,20 @@ internal class ActiveTurn(private val previousUsage: TokenUsage?) {
         usage = previousUsage?.let { total.since(it) } ?: last
     }
 
+    fun compacted(turnId: String) = receive(turnId) {
+        observer?.compacted(turnId)
+    }
+
     fun message(turnId: String, text: String?) = receive(turnId) {
         lastMessage = text
     }
 
-    fun finish(turnId: String, success: Boolean) = receive(turnId) {
+    fun finish(turnId: String, failure: CodexFailure?) = receive(turnId) {
         val answer = lastMessage
-        if (success && answer != null) {
-            result.complete(answer)
-        } else {
-            result.completeExceptionally(CodexFailure("Codex turn failed or returned no answer"))
+        when {
+            failure != null -> result.completeExceptionally(failure)
+            answer == null -> result.completeExceptionally(CodexFailure("Codex completed the turn without an answer"))
+            else -> result.complete(answer)
         }
     }
 }

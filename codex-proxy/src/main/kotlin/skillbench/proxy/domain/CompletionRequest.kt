@@ -7,6 +7,7 @@ internal data class CompletionRequest(
     val toolRequired: Boolean = false,
     val conversation: Conversation? = null,
     val developerInstructions: String? = null,
+    val observer: TurnObserver? = null,
 ) {
     val threadConfig: ThreadConfig get() = ThreadConfig(model, developerInstructions)
 
@@ -16,4 +17,8 @@ internal data class CompletionRequest(
     }
 }
 
-internal data class ThreadConfig(val model: String, val developerInstructions: String?)
+internal data class ThreadConfig(
+    val model: String,
+    val developerInstructions: String?,
+    val name: String? = null,
+)

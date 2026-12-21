@@ -6,7 +6,9 @@ import skillbench.proxy.application.CompleteRequest
 import skillbench.proxy.domain.AvailableModel
 import skillbench.proxy.domain.CodexFailure
 import skillbench.proxy.domain.CompletionRequest
+import skillbench.proxy.infrastructure.CodexCli
 import skillbench.proxy.infrastructure.FileSessionStore
+import skillbench.proxy.infrastructure.SessionFiles
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.*
@@ -23,7 +25,10 @@ class AppServerBackendTest {
             val script = dir.resolve("codex")
             script.writeText(requireNotNull(javaClass.getResource("/fake-app-server.sh")).readText())
             assertTrue(script.setExecutable(true))
-            AppServerBackend(script.path, FileSessionStore(dir.toPath().resolve("sessions"))).use { test(it, dir.resolve("codex.log")) }
+            val codex = CodexCli(script.path, dir.toPath().resolve("home"))
+            AppServerBackend(codex, FileSessionStore(SessionFiles(dir.toPath()))).use {
+                test(it, dir.resolve("codex.log"))
+            }
         } finally {
             dir.deleteRecursively()
         }
@@ -82,6 +87,36 @@ class AppServerBackendTest {
         assertTrue(turns.all { "outputSchema" in it })
         assertEquals(setOf("thread-1", "thread-2"), turns.map { it.string("threadId") }.toSet())
         assertEquals(setOf("thread-1", "thread-2"), params("thread/unsubscribe").map { it.string("threadId") }.toSet())
+    }
+
+    @Test
+    fun distinguishesMissingLoginFromAnEmptyAnswerWithoutLeakingTheErrorBody() = scenario { runner, log ->
+        val auth = assertFailsWith<CodexFailure> { runner.complete(turn("unauthorized"), null) }
+        val message = requireNotNull(auth.message)
+        assertContains(message, "Codex 401 Unauthorized")
+        assertContains(message, "CODEX_HOME")
+        assertFalse(".codex-proxy/home" in message)
+        assertContains(message, "codex login")
+        assertFalse("secret" in message)
+
+        val empty = assertFailsWith<CodexFailure> { runner.complete(turn("no-answer"), null) }
+        assertEquals("Codex completed the turn without an answer", empty.message)
+        assertEquals("done", runner.complete(turn("next"), null).text)
+        assertEquals(1, log.readLines().count { it.startsWith("start ") })
+    }
+
+    @Test
+    fun onlyReportsStructuredErrorsFromFailedTurns() {
+        fun failure(status: String, info: String): String? {
+            val payload = """{"turn":{"id":"t","status":"$status","error":{"message":"secret","codexErrorInfo":$info}}}"""
+            val turn = AppServerProtocol.completedTurn(Json.parseToJsonElement(payload).jsonObject)
+            return requireNotNull(turn).failure()?.message
+        }
+
+        assertEquals("Codex turn interrupted", failure("interrupted", "null"))
+        assertEquals("Codex turn failed", failure("failed", """"unknown""""))
+        assertEquals("Codex upstream HTTP 503", failure("failed", """{"httpConnectionFailed":{"httpStatusCode":503}}"""))
+        assertNull(failure("completed", "null"))
     }
 
     @Test

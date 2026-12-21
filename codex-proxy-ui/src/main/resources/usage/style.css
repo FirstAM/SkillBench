@@ -1,5 +1,5 @@
 *{box-sizing:border-box}
-:root{--ink:#172038;--muted:#606d85;--line:#e2e6ef;--indigo:#5947dc;--other:#b2b4f4;--paper:#f5f7fb;--pad:28px}
+:root{--ink:#172038;--muted:#606d85;--line:#e2e6ef;--indigo:#5947dc;--paper:#f5f7fb;--pad:28px}
 body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
 [hidden]{display:none!important}
 h1,h2,p{margin:0}
@@ -34,12 +34,11 @@ section{background:white;border:1px solid var(--line);border-radius:16px;box-sha
 .gauge{width:min(100%,274px);position:relative;margin:3px auto 4px}
 #dial{display:block;width:100%}
 .readout{position:absolute;inset:43% 0 auto;display:grid;justify-items:center;gap:1px}
-.readout strong{font-size:48px;line-height:1.12;letter-spacing:-2.7px;font-weight:650}
+.readout strong{font-size:44px;line-height:1.12;letter-spacing:-2.7px;font-weight:650}
 .quota-row{font-size:14px;gap:9px;line-height:1.85}
 .quota-row b{margin-left:auto;white-space:nowrap;font-weight:620}
-.hint{font-size:12px;color:var(--muted)}
+#quota-note{text-align:center;font-size:13px;margin:3px 0 9px}
 .dot{display:inline-block;width:10px;height:10px;background:var(--indigo);border-radius:3px;flex-shrink:0}
-.other{background:var(--other)}
 #reset{border-top:1px solid var(--line);margin-top:12px;padding-top:12px;font-size:13px}
 .traffic{display:flex;flex-direction:column}
 .total{gap:14px;margin:6px 0 26px;align-items:baseline;flex-wrap:wrap}
@@ -82,7 +81,7 @@ tbody tr:hover{background:#fafbff}
 td:nth-last-child(2){font-weight:600}
 td:last-child{font-weight:590;color:var(--indigo)}
 td small{font-weight:450;font-size:12px;display:inline-block;width:58px}
-.note,#empty{padding:14px var(--pad);font-size:13px;color:var(--muted)}
+#empty{padding:14px var(--pad);font-size:13px;color:var(--muted)}
 #empty{text-align:center;padding:35px 20px}
 details{margin:17px 0 40px;color:var(--muted);font-size:14px}
 details p{max-width:75ch;margin-top:8px}

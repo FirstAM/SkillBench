@@ -45,6 +45,10 @@ class UsageDashboardTest {
             assertEquals(0, reads)
             val snapshot = Json.parseToJsonElement(client.get("/usage/data").bodyAsText()).jsonObject
             assertEquals(1, reads)
+            val quota = snapshot.getValue("limit").jsonObject
+            assertEquals(2, quota.getValue("estimatedPercent").jsonPrimitive.int)
+            assertFalse("usedPercent" in quota)
+            assertEquals(week.resetsAt, quota.getValue("resetsAt").jsonPrimitive.long)
             val row = snapshot.getValue("rows").jsonArray.single().jsonObject
             assertEquals(2.0, row.getValue("estimatedPercent").jsonPrimitive.double)
             assertEquals(1, row.getValue("requests").jsonPrimitive.int)
@@ -81,6 +85,18 @@ class UsageDashboardTest {
             assertEquals(12, row.session!!.length)
             assertEquals(2.0, row.estimatedPercent)
             assertFalse(directory.toFile().listFiles()!!.any { "secret" in it.readText() })
+        }
+    }
+
+    @Test
+    fun noCounterChangeDoesNotAttributeAccountUsageToTheProxy() = runBlocking {
+        val now = Instant.now().epochSecond
+        history.append(UsageEntry(now, "Pi", "test", "demo", usage, week, week))
+        UsageDashboard(LimitSource { week }, history).use { dashboard ->
+            val summary = dashboard.summary()
+            assertNull(assertNotNull(summary.limit).estimatedPercent)
+            assertEquals(usage, summary.rows.single().tokens)
+            assertEquals(1, summary.rows.single().measured)
         }
     }
 

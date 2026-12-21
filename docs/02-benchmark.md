@@ -149,7 +149,8 @@ The [local example](../example/configs-examples/codex-proxy.yaml) runs Claude Co
 and Pi against the same model. It also uses Codex as the judge. You can change the judge
 independently. Install the three clients or remove unused entries from `harnesses`.
 
-Sign in with `codex login`. Each proxy serves one API family. For the example,
+First [sign in to Codex](../codex-proxy/README.md#start).
+Each proxy serves one API family. For the example,
 run the following commands in separate terminals from the project root.
 
 ```bash
@@ -183,8 +184,9 @@ For an unattended run, pass a backend and an optional effort:
 
 These arguments override `CODEX_PROXY_BACKEND` and `CODEX_PROXY_REASONING`.
 The `exec` backend launches a fresh `codex exec --ignore-user-config` for every request.
-The app server can load user configuration. Use a dedicated Codex profile directory
-(`CODEX_HOME`) with its own login for reproducible runs.
+Both backends use your regular Codex profile by default. Add `--isolated-home`
+to both commands to use the [separate project profile](../codex-proxy/README.md#separate-codex-profile)
+in `.codex-proxy/home`. The app server reads configuration from the selected profile.
 
 The proxy logs the selected executable at startup. A nonblank `CODEX_BIN` takes priority.
 Otherwise, on macOS it uses the executable bundled with ChatGPT in `/Applications` when
@@ -195,9 +197,10 @@ The proxy logs a request ID, route, model, prompt length, tool count, streaming 
 HTTP status, elapsed time, answer length and requested tool names. Failures include
 a short reason and the CLI exit code when available.
 
-To include full prompts and responses, start the proxy with
-`CODEX_PROXY_DEBUG=true ./gradlew :codex-proxy:run`. These logs can contain sensitive
-conversation history, tool arguments and results. Restart without the variable to disable it.
+Default logs preview up to 200 characters of user and assistant text. These previews
+can contain secrets. For full instructions, conversation history, tool arguments,
+results and responses, run `CODEX_PROXY_DEBUG=true ./gradlew :codex-proxy:run`.
+Restart without the variable to return to short previews.
 
 In another terminal, check both servers and run the benchmark.
 

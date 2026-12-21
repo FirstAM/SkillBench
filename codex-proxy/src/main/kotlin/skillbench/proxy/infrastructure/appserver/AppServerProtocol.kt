@@ -2,6 +2,7 @@ package skillbench.proxy.infrastructure.appserver
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
+import skillbench.proxy.domain.CodexFailure
 import skillbench.proxy.domain.CompletionRequest
 import skillbench.proxy.domain.ThreadConfig
 import skillbench.proxy.domain.TokenUsage
@@ -98,6 +99,38 @@ internal object AppServerProtocol {
     data class TurnSummary(val id: String, val status: String)
 
     @Serializable
+    data class CompletedTurn(val id: String, val status: String, val error: TurnError? = null) {
+        fun failure(): CodexFailure? {
+            if (status == "completed") {
+                return null
+            }
+            if (status == "interrupted") {
+                return CodexFailure("Codex turn interrupted")
+            }
+            // The upstream message may include an entire response body or a URL with credentials.
+            val info = error?.codexErrorInfo
+            val connection = (info as? JsonObject)?.get("httpConnectionFailed") as? JsonObject
+            val code = (connection?.get("httpStatusCode") as? JsonPrimitive)?.intOrNull
+            val reason = when {
+                code == 401 || info == JsonPrimitive("unauthorized") ->
+                    "Codex 401 Unauthorized. Run codex login with the CODEX_HOME shown at proxy startup."
+                code != null && code in 400..599 -> "Codex upstream HTTP $code"
+                else -> "Codex turn failed"
+            }
+            return CodexFailure(reason)
+        }
+    }
+
+    @Serializable
+    data class TurnError(val codexErrorInfo: JsonElement? = null)
+
+    fun completedTurn(params: JsonObject): CompletedTurn? {
+        val turn = params["turn"] as? JsonObject
+            ?: return null
+        return json.decodeFromJsonElement<CompletedTurn>(turn)
+    }
+
+    @Serializable
     data class Resource(val id: String)
 
     @Serializable
@@ -108,6 +141,11 @@ internal object AppServerProtocol {
         val sandbox: String = "read-only",
         val approvalPolicy: String = "never",
     )
+
+    @Serializable
+    private data class ThreadSetName(val threadId: String, val name: String)
+
+    fun threadName(threadId: String, name: String) = json.encodeToJsonElement(ThreadSetName(threadId, name)).jsonObject
 
     @Serializable
     private data class LatestTurn(

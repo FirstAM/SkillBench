@@ -11,6 +11,7 @@ internal class ProxyOptions(
 ) {
     val timeout = timeoutSeconds.toIntOrNull()?.takeIf { it > 0 }?.seconds
         ?: throw IllegalArgumentException("CODEX_PROXY_TIMEOUT_SECONDS must be a positive integer")
+    val isolatedHome = "--isolated-home" in args
     private val interactive = "--interactive" in args
     private val backends = listOf("app-server", "exec")
     private val levels = listOf("default", "low", "medium", "high", "xhigh", "max", "ultra", "persistent")

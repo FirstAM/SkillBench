@@ -5,6 +5,7 @@ import kotlinx.serialization.json.jsonObject
 import skillbench.proxy.domain.CompletionResult
 import skillbench.proxy.domain.Conversation
 import skillbench.proxy.domain.HistoryCheckpoint
+import skillbench.proxy.domain.SessionContext
 import java.security.MessageDigest
 import java.util.HexFormat
 
@@ -12,22 +13,34 @@ internal class ConversationHistory<T>(
     sessionId: String,
     protocol: String,
     model: String,
-    instructions: String,
+    instructions: Instructions,
     private val messages: List<T>,
+    private val userText: (T) -> String?,
     private val canonical: (T) -> String,
     private val assistant: (CompletionResult) -> List<T>,
     private val toolResults: (T) -> List<String>,
     private val encodeDelta: (List<T>, List<String>) -> String,
 ) : Conversation {
     override val messageCount = messages.size
-    override val harness = when (sessionId.substringBefore(':')) {
+    override val threadName: String?
+        get() = messages.asReversed().firstNotNullOfOrNull(userText)?.let(::threadTitle)
+
+    private val source = when (sessionId.substringBefore(':')) {
         "X-Claude-Code-Session-Id" -> "Claude Code"
         "X-OpenCode-Session-Id" -> "OpenCode"
         "session_id" -> "Pi"
         else -> null
     }
-    override val sessionKey = fingerprintOf(sessionId)
-    override val key = fingerprintOf(sessionId, protocol, model, instructions)
+    override val context = SessionContext(
+        sessionKey = fingerprintOf(sessionId),
+        key = fingerprintOf(sessionId, protocol, model, instructions.text),
+        model = model,
+        toolCount = instructions.toolCount,
+        protocol = protocol,
+        harness = source,
+        systemHash = fingerprintOf(instructions.system),
+        toolsHash = fingerprintOf(instructions.encodeTools()),
+    )
 
     // Request-local state only. Reuse the digest of the checked prefix when saving the next window.
     private data class Prefix(val size: Int, val digest: MessageDigest)
@@ -74,24 +87,24 @@ internal class ConversationHistory<T>(
         // Codex emits calls without IDs. The proxy assigns them before replying to the harness.
         return encodeDelta(newMessages, previous.callIds)
     }
-
-    private fun fingerprintOf(vararg parts: String): String {
-        val digest = newDigest()
-        parts.forEach { digest.append(it) }
-        return digest.finish()
-    }
-
-    private fun newDigest() = MessageDigest.getInstance("SHA-256")
-
-    private fun MessageDigest.append(value: String) {
-        val bytes = value.toByteArray()
-        update(bytes.size.toString().toByteArray())
-        update(':'.code.toByte())
-        update(bytes)
-    }
-
-    private fun MessageDigest.finish() = HexFormat.of().formatHex(digest())
 }
+
+internal fun fingerprintOf(vararg parts: String): String {
+    val digest = newDigest()
+    parts.forEach { digest.append(it) }
+    return digest.finish()
+}
+
+private fun newDigest() = MessageDigest.getInstance("SHA-256")
+
+private fun MessageDigest.append(value: String) {
+    val bytes = value.toByteArray()
+    update(bytes.size.toString().toByteArray())
+    update(':'.code.toByte())
+    update(bytes)
+}
+
+private fun MessageDigest.finish() = HexFormat.of().formatHex(digest())
 
 // OpenAI clients can reformat the JSON argument string when replaying a call.
 internal fun canonicalArguments(arguments: String): String {

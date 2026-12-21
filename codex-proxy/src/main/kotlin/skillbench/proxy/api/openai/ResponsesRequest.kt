@@ -38,12 +38,14 @@ internal data class ResponsesRequest(
             }
         }
         val settings = Settings(tools, toolChoice, parallelToolCalls, text)
-        val developer = developerInstructions(system, wireJson.encodeToString(settings))
+        val developer = developerInstructions(system, wireJson.encodeToString(settings), tools)
         val payload = Prompt(if (input is TextOr.Text) input else TextOr.Value(history))
         val choice = (toolChoice as? TextOr.Value)?.value
         val mode = choice?.type ?: (toolChoice as? TextOr.Text)?.text
         return prepareRequest(
             model, stream, wireJson.encodeToString(payload), developer,
+            messageCount = history.size,
+            promptPreview = history.lastOrNull()?.preview() ?: "[no user text]",
             conversation = sessionId?.let { conversation(it, developer, history) },
             tools = tools.map { it.name },
             toolsDisabled = mode == "none",
@@ -54,11 +56,12 @@ internal data class ResponsesRequest(
 
     private fun conversation(
         sessionId: String,
-        developer: String,
+        developer: Instructions,
         history: List<InputItem>,
     ): ConversationHistory<InputItem> {
         return ConversationHistory(
             sessionId, "responses", model, developer, history,
+            userText = InputItem::userText,
             canonical = { wireJson.encodeToString(it.normalized()) },
             assistant = { result ->
                 buildList {
@@ -124,6 +127,21 @@ internal data class InputPart(
     val detail: String? = null,
     val annotations: List<JsonObject>? = null,
 )
+
+private fun InputItem.userText(): String? {
+    if (role != "user" || (type != null && type != "message")) {
+        return null
+    }
+    return content.textPreview {
+        if (it.type == "input_text" || it.type == "text") it.text else null
+    }.ifEmpty { null }
+}
+
+private fun InputItem.preview(): String = when {
+    type == "function_call_output" -> "[tool result]"
+    role == "user" -> userText() ?: "[no text]"
+    else -> "[no user text]"
+}
 
 private fun InputItem.normalized(): InputItem {
     if (type == "function_call") {

@@ -17,10 +17,11 @@ import skillbench.proxy.domain.CompletionRequest
 import skillbench.proxy.domain.CompletionResult
 import skillbench.proxy.domain.WeeklyLimit
 import skillbench.proxy.domain.ThreadConfig
+import skillbench.proxy.infrastructure.CodexCli
 import skillbench.proxy.infrastructure.StructuredOutput
 
-internal class AppServerClient(binary: String, store: SessionStore, usageStore: UsageStore) : ThreadClient, AutoCloseable {
-    private val process = AppServerProcess(binary)
+internal class AppServerClient(codex: CodexCli, store: SessionStore, usageStore: UsageStore) : ThreadClient, AutoCloseable {
+    private val process = AppServerProcess(codex)
     private val threads = ThreadManager(this, store, usageStore, StructuredOutput::decode)
     private val startup = Mutex()
     private var initialized = false
@@ -86,8 +87,13 @@ internal class AppServerClient(binary: String, store: SessionStore, usageStore: 
 
     override suspend fun startThread(config: ThreadConfig, persistent: Boolean): String {
         val result = call("thread/start", AppServerProtocol.threadStart(config, persistent))
-        return result.thread?.id
+        val id = result.thread?.id
             ?: throw CodexFailure("Missing app-server thread ID")
+        // The writer queues this before turn/start. An unsupported naming command must not fail the turn.
+        if (persistent && config.name != null) {
+            sendBestEffort("thread/name/set", AppServerProtocol.threadName(id, config.name))
+        }
+        return id
     }
 
     override suspend fun resumeThread(thread: SavedThread, config: ThreadConfig): Boolean {
@@ -116,14 +122,14 @@ internal class AppServerClient(binary: String, store: SessionStore, usageStore: 
     }
 
     override fun interrupt(threadId: String, turnId: String) {
-        cleanup("turn/interrupt", buildJsonObject {
+        sendBestEffort("turn/interrupt", buildJsonObject {
             put("threadId", threadId)
             put("turnId", turnId)
         })
     }
 
     override fun unsubscribe(threadId: String) {
-        cleanup("thread/unsubscribe", buildJsonObject { put("threadId", threadId) })
+        sendBestEffort("thread/unsubscribe", buildJsonObject { put("threadId", threadId) })
     }
 
     private suspend fun call(method: String, params: JsonObject): AppServerProtocol.Result {
@@ -158,7 +164,7 @@ internal class AppServerClient(binary: String, store: SessionStore, usageStore: 
         }
     }
 
-    private fun cleanup(method: String, params: JsonObject) {
+    private fun sendBestEffort(method: String, params: JsonObject) {
         process.trySend(AppServerProtocol.encode(method, params, ids.incrementAndGet()))
     }
 
@@ -200,18 +206,17 @@ internal class AppServerClient(binary: String, store: SessionStore, usageStore: 
             "item/completed" -> {
                 val item = params["item"]?.jsonObject
                     ?: return
-                if (item["type"]?.jsonPrimitive?.content == "agentMessage") {
-                    val turnId = params["turnId"]?.jsonPrimitive?.contentOrNull
-                        ?: return
-                    threads.onAgentMessage(threadId, turnId, item["text"]?.jsonPrimitive?.contentOrNull)
+                val turnId = params["turnId"]?.jsonPrimitive?.contentOrNull
+                    ?: return
+                when (item["type"]?.jsonPrimitive?.content) {
+                    "agentMessage" -> threads.onAgentMessage(threadId, turnId, item["text"]?.jsonPrimitive?.contentOrNull)
+                    "contextCompaction" -> threads.onCompaction(threadId, turnId)
                 }
             }
             "turn/completed" -> {
-                val turn = params["turn"]?.jsonObject
+                val turn = AppServerProtocol.completedTurn(params)
                     ?: return
-                val turnId = turn["id"]?.jsonPrimitive?.contentOrNull
-                    ?: return
-                threads.onTurnCompleted(threadId, turnId, success = turn["status"]?.jsonPrimitive?.content == "completed")
+                threads.onTurnCompleted(threadId, turn.id, turn.failure())
             }
         }
     }

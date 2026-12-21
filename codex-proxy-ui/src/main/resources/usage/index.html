@@ -40,13 +40,13 @@
     <p id="error" role="alert" hidden>Не удалось загрузить статистику. Проверьте подключение к прокси и обновите страницу.</p>
     <div class="overview">
       <section class="quota">
-        <h2>Недельный лимит <span>Codex</span></h2>
+        <h2>Расход через прокси</h2>
         <div class="gauge">
           <svg id="dial" viewBox="0 0 300 202" aria-hidden="true"></svg>
-          <div class="readout"><strong id="percent">—</strong><span id="caption">израсходовано</span></div>
+          <div class="readout"><strong id="percent">—</strong><span id="caption">недельного лимита</span></div>
         </div>
-        <div class="quota-row"><i class="dot"></i>Через прокси <span class="hint">оценка</span><b id="estimated">—</b></div>
-        <div class="quota-row"><i class="dot other"></i>Без привязки<b id="unknown">—</b></div>
+        <p id="quota-note"></p>
+        <div class="quota-row">Запросы с замером<b id="measured">—</b></div>
         <p id="reset"></p>
       </section>
       <section class="traffic">
@@ -75,12 +75,11 @@
         </table>
       </div>
       <div id="empty" hidden>За этот период запросов пока нет. Отправьте запрос через прокси и обновите статистику.</div>
-      <p class="note" id="coverage"></p>
     </section>
     <details>
       <summary>Как считается расход лимита?</summary>
       <p>Codex показывает процент использования всего аккаунта. Прокси сравнивает целые проценты до и после запроса. Одно и то же изменение делится между пересекающимися запросами пропорционально токенам. Параллельная работа в других приложениях и задержки счётчика влияют на точность.</p>
-      <p>«Без привязки» включает расход, который нельзя связать с запросами прокси. Прочерк означает, что измерений недостаточно или счётчик не изменился. Токены из кеша входят во входные, токены рассуждений — в выходные.</p>
+      <p>Прочерк означает, что измерений недостаточно или счётчик не изменился. Токены из кеша входят во входные, токены рассуждений — в выходные.</p>
     </details>
   </main>
 </body>

@@ -34,7 +34,7 @@ class SessionReuseTest {
         override suspend fun startTurn(threadId: String, request: CompletionRequest, effort: String?): String {
             turns.add(threadId to request.prompt)
             manager.onAgentMessage(threadId, "turn", "raw")
-            manager.onTurnCompleted(threadId, "turn", true)
+            manager.onTurnCompleted(threadId, "turn")
             return "turn"
         }
 

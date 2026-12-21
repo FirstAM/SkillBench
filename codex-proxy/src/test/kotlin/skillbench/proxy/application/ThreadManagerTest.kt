@@ -9,6 +9,7 @@ import skillbench.proxy.domain.CodexFailure
 import skillbench.proxy.domain.CompletionRequest
 import skillbench.proxy.domain.CompletionResult
 import skillbench.proxy.domain.ThreadConfig
+import skillbench.proxy.domain.SessionContext
 import skillbench.proxy.domain.Conversation
 import skillbench.proxy.domain.HistoryCheckpoint
 import skillbench.proxy.domain.TokenUsage
@@ -25,7 +26,7 @@ class ThreadManagerTest {
     fun identicalRequestsUseSeparateThreadsEvenWhenMessagesArriveBeforeAcknowledgement() = runBlocking {
         client.onStart = { thread ->
             threads.onAgentMessage(thread, "turn-1", "answer for $thread")
-            threads.onTurnCompleted(thread, "turn-1", success = true)
+            threads.onTurnCompleted(thread, "turn-1")
         }
         withTimeout(1000) {
             assertEquals("answer for t1", threads.complete(request, null).text)
@@ -63,8 +64,7 @@ class ThreadManagerTest {
     }
 
     private val sessionRequest = request.copy(conversation = object : Conversation {
-        override val sessionKey = "harness"
-        override val key = "session"
+        override val context = SessionContext("harness", "session", "demo", 0, "test", null, "", "")
         override val messageCount = 3
         override fun checkpoint(result: CompletionResult) = HistoryCheckpoint(2, "prefix", emptyList())
         override fun continuation(previous: HistoryCheckpoint) = "next"
@@ -72,7 +72,7 @@ class ThreadManagerTest {
 
     private fun finish(thread: String) {
         threads.onAgentMessage(thread, "turn-1", thread)
-        threads.onTurnCompleted(thread, "turn-1", success = true)
+        threads.onTurnCompleted(thread, "turn-1")
     }
 
     @Test
@@ -83,7 +83,7 @@ class ThreadManagerTest {
         val input = TokenUsage(1024, 25, 540, 9)
         var total = TokenUsage(0, 0)
         client.onStart = { thread ->
-            manager.onTurnCompleted(thread, "old-turn", success = false)
+            manager.onTurnCompleted(thread, "old-turn", CodexFailure("turn failed"))
             manager.onTokenUsage(thread, "turn-1", total, input)
             repeat(if (records.isEmpty()) 1 else 2) {
                 total += input
@@ -92,7 +92,7 @@ class ThreadManagerTest {
             }
             manager.onTokenUsage(thread, "other-turn", TokenUsage(5000, 10), input)
             manager.onAgentMessage(thread, "turn-1", "reply")
-            manager.onTurnCompleted(thread, "turn-1", success = true)
+            manager.onTurnCompleted(thread, "turn-1")
         }
         try {
             assertEquals(input, manager.complete(sessionRequest, null).usage)
@@ -131,7 +131,7 @@ class ThreadManagerTest {
     fun failedContinuationDiscardsItsThread() = runBlocking {
         client.onStart = ::finish
         threads.complete(sessionRequest, null)
-        client.onStart = { threads.onTurnCompleted(it, "turn-1", success = false) }
+        client.onStart = { threads.onTurnCompleted(it, "turn-1", CodexFailure("turn failed")) }
         assertFailsWith<CodexFailure> { threads.complete(sessionRequest, null) }
         client.onStart = ::finish
         val next = threads.complete(sessionRequest, null)

@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
 test "$1" = app-server
+test "$CODEX_HOME" = "$(dirname "$0")/home"
+test -d "$CODEX_HOME"
 log="$0.log"
 echo "start $$" >> "$log"
 count=0
@@ -34,6 +36,7 @@ while IFS= read -r line; do
         *'"method":"thread/start"'*)
             count=$((count + 1))
             send_result "{\"thread\":{\"id\":\"thread-$count\"}}" ;;
+        *'"method":"thread/name/set"'*) send_result '{}' ;;
         *'"method":"thread/turns/list"'*)
             latest=turn-1
             if test -f "$0.stale"; then latest=other; fi
@@ -50,6 +53,10 @@ while IFS= read -r line; do
             turn=$((turn + 1))
             send_result "{\"turn\":{\"id\":\"turn-$turn\"}}"
             case "$line" in
+                *unauthorized*)
+                    printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"turn-%s","status":"failed","error":{"message":"secret response body","codexErrorInfo":{"httpConnectionFailed":{"httpStatusCode":401}}}}}}\n' "$tid" "$turn" ;;
+                *no-answer*)
+                    printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"turn-%s","status":"completed"}}}\n' "$tid" "$turn" ;;
                 *crash*) exit 12 ;;
                 *"\"text\":\"hang\""*) continue ;;
                 *first-turn*) first="$tid"; first_turn="$turn" ;;

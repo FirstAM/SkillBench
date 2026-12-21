@@ -1,6 +1,7 @@
 package skillbench.proxy.application
 
 import skillbench.proxy.domain.HistoryCheckpoint
+import skillbench.proxy.domain.SessionContext
 import skillbench.proxy.domain.TokenUsage
 
 internal data class SavedThread(
@@ -11,6 +12,6 @@ internal data class SavedThread(
 )
 
 internal interface SessionStore {
-    fun load(key: String): SavedThread?
-    fun save(key: String, thread: SavedThread)
+    fun load(context: SessionContext): SavedThread?
+    fun save(context: SessionContext, thread: SavedThread)
 }

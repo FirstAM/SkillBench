@@ -24,19 +24,24 @@ function el(tag, text, cls) {
 }
 
 function renderQuota({rows,limit}) {
-  const used = limit?.usedPercent;
-  const estimated = estimate(rows);
-  $('#percent').textContent = limit ? pct(used) : '—';
-  $('#caption').textContent = limit ? 'израсходовано' : 'лимит недоступен';
-  $('#estimated').textContent = estimated ? '≈ ' + pct(estimated) : '—';
-  $('#unknown').textContent = limit ? pct(Math.max(0,used-estimated)) : '—';
-  $('#reset').textContent = limit ? 'Сброс лимита ' + date(limit.resetsAt,{...day,...time}) : 'Codex не передал недельный лимит';
+  const estimated = limit?.estimatedPercent;
+  const measured = sum(rows,r => r.measured);
+  const requests = sum(rows,r => r.requests);
+  $('#percent').textContent = estimated == null ? '—' : '≈ ' + pct(estimated);
+  $('#measured').textContent = number(measured) + ' из ' + number(requests);
+  let note = 'Оценка по изменению счётчика Codex';
+  if (!limit) note = 'Лимит Codex недоступен';
+  else if (!requests) note = 'Пока нет запросов через прокси';
+  else if (!measured) note = 'Недостаточно замеров для оценки';
+  else if (estimated == null) note = 'Счётчик пока не изменился';
+  $('#quota-note').textContent = note;
+  $('#reset').textContent = limit ? 'Сброс лимита ' + date(limit.resetsAt,{...day,...time}) : 'Показаны токены за последние 7 дней';
   const dial = $('#dial');
   dial.replaceChildren();
   for(let i=0;i<100;i++){
     const tick = document.createElementNS(dial.namespaceURI,'path');
     tick.setAttribute('d','M150 14 v25');
-    tick.setAttribute('stroke', i<estimated ? 'var(--indigo)' : i<used ? 'var(--other)' : '#e8ebf3');
+    tick.setAttribute('stroke', i < (estimated ?? 0) ? 'var(--indigo)' : '#e8ebf3');
     tick.setAttribute('stroke-width','3.1');
     tick.setAttribute('stroke-linecap','round');
     tick.setAttribute('transform','rotate(' + (-112+224*i/99) + ' 150 148)');
@@ -135,10 +140,7 @@ function renderTable() {
     body.append(tr);
   }
   $('#empty').hidden = rows.length > 0;
-  $('#coverage').hidden = !rows.length;
-  const measured = sum(rows,r => r.measured);
-  const requests = sum(rows,r => r.requests);
-  $('#coverage').textContent = 'Запросы с замером лимита до и после выполнения · ' + number(measured) + ' из ' + number(requests) + '. Прочерк означает, что измеримого изменения нет.';
+
 }
 
 function render(data) {

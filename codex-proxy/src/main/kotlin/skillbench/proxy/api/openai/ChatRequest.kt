@@ -24,11 +24,13 @@ internal data class ChatRequest(
             requireNotNull(message.content) { "Missing instruction content" }.instructionText { it.text }
         }
         val settings = Settings(tools, toolChoice, parallelToolCalls, responseFormat)
-        val instructions = developerInstructions(system, wireJson.encodeToString(settings))
+        val instructions = developerInstructions(system, wireJson.encodeToString(settings), tools)
         val choice = (toolChoice as? TextOr.Value)?.value
         val mode = choice?.type ?: (toolChoice as? TextOr.Text)?.text
         return prepareRequest(
             model, stream, wireJson.encodeToString(Prompt(history)), instructions,
+            messageCount = history.size,
+            promptPreview = history.lastOrNull()?.preview() ?: "[no user text]",
             conversation = sessionId?.let { conversation(it, instructions, history) },
             tools = tools.map { it.function.name },
             toolsDisabled = mode == "none",
@@ -39,11 +41,12 @@ internal data class ChatRequest(
 
     private fun conversation(
         sessionId: String,
-        instructions: String,
+        instructions: Instructions,
         history: List<ChatMessage>,
     ): ConversationHistory<ChatMessage> {
         return ConversationHistory(
             sessionId, "chat", model, instructions, history,
+            userText = ChatMessage::userText,
             canonical = { wireJson.encodeToString(it.normalized()) },
             assistant = { result ->
                 listOf(ChatMessage("assistant", TextOr.Text(result.text), toolCalls = result.chatCalls()))
@@ -109,6 +112,19 @@ internal data class ChatToolCall(
 
 @Serializable
 internal data class FunctionCall(val name: String, val arguments: String)
+
+private fun ChatMessage.userText(): String? {
+    if (role != "user") {
+        return null
+    }
+    return content.textPreview { if (it.type == "text") it.text else null }.ifEmpty { null }
+}
+
+private fun ChatMessage.preview(): String = when (role) {
+    "tool", "function" -> "[tool result]"
+    "user" -> userText() ?: "[no text]"
+    else -> "[no user text]"
+}
 
 private fun ChatMessage.normalized(): ChatMessage {
     val part = (content as? TextOr.Value)?.value?.singleOrNull()

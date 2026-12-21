@@ -8,7 +8,15 @@ internal interface ProviderRequest {
     fun prepare(sessionId: String? = null): ApiRequest
 }
 
-internal data class ApiRequest(val completion: CompletionRequest, val stream: Boolean, val toolCount: Int)
+internal data class ApiRequest(
+    val completion: CompletionRequest,
+    val stream: Boolean,
+    val toolCount: Int,
+    val messageCount: Int,
+    val promptPreview: String,
+)
+
+internal data class Instructions(val text: String, val system: String, val toolCount: Int, val encodeTools: () -> String)
 
 private val proxyInstructions = """
     Simulate exactly one assistant turn per API request. Follow the harness instructions and conversation.
@@ -19,11 +27,20 @@ private val proxyInstructions = """
     Otherwise return the final answer in text with calls empty. Honor requested output formats in text.
 """.trimIndent()
 
-internal fun developerInstructions(system: List<String>, settings: String): String = buildString {
+internal inline fun <reified T> developerInstructions(
+    system: List<String>,
+    settings: String,
+    tools: List<T>,
+): Instructions {
+    val rules = system.joinToString("\n\n")
+    return Instructions(instructionText(rules, settings), rules, tools.size) { wireJson.encodeToString(tools) }
+}
+
+internal fun instructionText(system: String, settings: String): String = buildString {
     append(proxyInstructions)
     if (system.isNotEmpty()) {
         append("\n\nHarness instructions\n")
-        append(system.joinToString("\n\n"))
+        append(system)
     }
     if (settings != "{}") {
         append("\n\nHarness request settings\n")
@@ -35,7 +52,9 @@ internal fun prepareRequest(
     model: String,
     stream: Boolean,
     payload: String,
-    instructions: String,
+    instructions: Instructions,
+    messageCount: Int,
+    promptPreview: String,
     conversation: Conversation?,
     tools: List<String>,
     toolsDisabled: Boolean,
@@ -48,9 +67,9 @@ internal fun prepareRequest(
         else -> tools
     }
     val completion = CompletionRequest(
-        model, payload, allowed, toolRequired, conversation, developerInstructions = instructions,
+        model, payload, allowed, toolRequired, conversation, developerInstructions = instructions.text,
     )
-    return ApiRequest(completion, stream, tools.size)
+    return ApiRequest(completion, stream, tools.size, messageCount, promptPreview)
 }
 
 @Serializable

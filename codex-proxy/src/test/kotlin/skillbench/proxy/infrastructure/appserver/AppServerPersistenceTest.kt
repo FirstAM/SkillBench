@@ -4,8 +4,10 @@ import kotlinx.coroutines.runBlocking
 import skillbench.proxy.api.anthropic.AnthropicRequest
 import skillbench.proxy.api.wireJson
 import skillbench.proxy.domain.TokenUsage
+import skillbench.proxy.infrastructure.CodexCli
 import skillbench.proxy.infrastructure.FileSessionStore
 import skillbench.proxy.infrastructure.FileUsageStore
+import skillbench.proxy.infrastructure.SessionFiles
 import java.nio.file.Files
 import kotlin.test.*
 
@@ -13,18 +15,17 @@ class AppServerPersistenceTest {
     private val dir = Files.createTempDirectory("resume-test")
     private val script = dir.resolve("codex").toFile()
     private val log = dir.resolve("codex.log").toFile()
-    private val records = dir.resolve("sessions")
+    private val files = SessionFiles(dir)
     private val question = """{"role":"user","content":"private question"}"""
     private val followUp = """$question,{"role":"assistant","content":"done"},{"role":"user","content":"next"}"""
 
-    private val usage = dir.resolve("usage")
     private fun backend() = AppServerBackend(
-        script.path, FileSessionStore(records), usageStore = FileUsageStore(usage),
+        CodexCli(script.path, dir.resolve("home")), FileSessionStore(files), usageStore = FileUsageStore(files),
     )
 
     private fun sessionTotal(): TokenUsage {
         val key = request(question).conversation!!.sessionKey
-        return wireJson.decodeFromString(Files.readString(usage.resolve("$key.json")))
+        return wireJson.decodeFromString(Files.readString(files.directory(key).resolve("usage.json")))
     }
 
     private fun request(history: String, sessionId: String = "test-session") =
@@ -42,7 +43,14 @@ class AppServerPersistenceTest {
             assertEquals(first.usage, sessionTotal())
             assertContains(log.readText(), """"ephemeral":false""")
             checkInstructions("thread/start")
-            val file = records.toFile().listFiles()!!.single()
+            val commands = log.readLines()
+            val name = commands.single { "thread/name/set" in it }
+            assertContains(name, """"name":"private question"""")
+            assertContains(name, """"threadId":"thread-1"""")
+            assertTrue(commands.indexOf(name) < commands.indexOfFirst { "turn/start" in it })
+            assertEquals(1, commands.count { "turn/start" in it })
+            val context = request(question).conversation!!.context
+            val file = files.directory(context.sessionKey).resolve("contexts/${context.contextId}.json").toFile()
             assertContains(file.readText(), "turn-1")
             assertFalse("private question" in file.readText())
             assertFalse("private rules" in file.readText())
@@ -85,11 +93,23 @@ class AppServerPersistenceTest {
             assertContains(commands, """"itemsView":"notLoaded"""")
             assertContains(commands, "thread/resume")
             checkInstructions("thread/resume")
+            assertFalse("thread/name/set" in commands)
             assertContains(commands, """"excludeTurns":true""")
             assertFalse("private question" in commands)
-            val checkpoint = FileSessionStore(records).load(next.conversation!!.key)!!
+            val checkpoint = FileSessionStore(files).load(next.conversation!!.context)!!
             assertEquals("turn-2", checkpoint.lastTurnId)
             assertEquals(4, checkpoint.history.size)
+        }
+    }
+
+    @Test
+    fun reusingAThreadDoesNotReplaceItsTitle() = runBlocking {
+        backend().use { server ->
+            server.complete(request(question, "new-session"), null)
+            server.complete(request(followUp, "new-session"), null)
+            val lines = log.readLines()
+            assertEquals(1, lines.count { "thread/name/set" in it })
+            assertEquals(2, lines.count { "turn/start" in it })
         }
     }
 

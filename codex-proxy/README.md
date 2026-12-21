@@ -4,7 +4,15 @@ Run [Claude Code, OpenCode or Pi](../example/configs-examples/codex-proxy.yaml) 
 
 ## Start
 
-Sign in with `codex login` if needed. Run one API per process from the repository root.
+Run from the repository root. By default the proxy uses your usual Codex profile
+(`CODEX_HOME` if set, otherwise `~/.codex`). If needed, run `codex login` first.
+Proxy threads may appear in the desktop app when it uses the same profile.
+
+Use the same Codex CLI as the proxy. The proxy prints its executable path at
+startup and on macOS prefers the copy bundled with ChatGPT. Set `CODEX_BIN`
+to the desired executable path to choose it explicitly.
+
+Run one API per process.
 For the [comparison example](../example/configs-examples/codex-proxy.yaml), run both commands in separate terminals.
 
 ```bash
@@ -16,6 +24,42 @@ For the [comparison example](../example/configs-examples/codex-proxy.yaml), run 
 ```
 
 The proxy listens on all interfaces without authentication. For local access only, prefix the command with `CODEX_PROXY_HOST=127.0.0.1`.
+
+### Separate Codex profile
+
+Add `--isolated-home` to use `.codex-proxy/home` for either API, both backends,
+model discovery and limit checks. This overrides inherited `CODEX_HOME` and
+`CODEX_SQLITE_HOME` for child processes. If you already signed in there, skip
+the login step. The proxy keeps both profiles in place.
+
+Before the first login, exclude this directory from folder sync. Git ignores it.
+It can contain credentials and conversation history.
+
+```bash
+mkdir -p -m 700 .codex-proxy/home
+CODEX_HOME="$PWD/.codex-proxy/home" "${CODEX_BIN:-codex}" login
+CODEX_HOME="$PWD/.codex-proxy/home" "${CODEX_BIN:-codex}" login status
+```
+
+```bash
+./gradlew :codex-proxy:run --args="openai 8092 --isolated-home"
+./gradlew :codex-proxy:run --args="anthropic 8091 --isolated-home"
+```
+
+## Local OpenCode check
+
+Start the OpenAI API on port 8092. In another terminal, from the repository root,
+run the following commands. The [example provider](opencode.example.json) applies
+only to this invocation. Adjust both model selections and the model key in the
+example if the listed models differ for your account.
+
+```bash
+curl http://127.0.0.1:8092/health
+curl http://127.0.0.1:8092/v1/models
+OPENCODE_CONFIG="$PWD/codex-proxy/opencode.example.json" opencode run "Reply with OK"
+```
+
+Omit `run "Reply with OK"` to open an interactive session.
 
 ## Try it
 
@@ -44,7 +88,8 @@ Codex omits creation dates, so the proxy uses the Unix epoch for those fields.
 - `app-server` (default) reuses one Codex process and continues matching conversations.
 - `exec` starts a new Codex process per request.
 - Use `/reasoning high` to change reasoning effort, `/reasoning default` to reset it and `/status` to check it.
-- Start with `CODEX_PROXY_DEBUG=true ./gradlew :codex-proxy:run` to log full prompts and responses. These may contain secrets.
+- By default logs show up to 48 characters of the latest user message and the answer. These previews can contain sensitive text.
+- Use `CODEX_PROXY_DEBUG=true ./gradlew :codex-proxy:run` to log full instructions, conversation history, the delta sent on a continuation and the response. This includes tool arguments and results.
 
 ## Streaming and timeouts
 
@@ -61,6 +106,38 @@ The answer still arrives after Codex finishes the turn. Keep-alives do not exten
 the deadline. On timeout, the proxy interrupts the turn or stops the exec process.
 An open stream ends with an error event. A non-streaming request gets HTTP 504.
 
+## Reading the logs
+
+```text
+→ REQUEST session=7c6f57f9588f thread=c721da10 NEW (создан новый тред) context=9f0db4e1
+  OpenCode gpt-6.3-astra | tools=9 | messages[received=1 skipped=0 sent=1] | request_id=7f5dd2df
+  Prompt: What is 2 + 2?
+← RESPONSE session=7c6f57f9588f thread=c721da10 context=9f0db4e1 | 200 OK | 840ms | tokens=125 (in=100 out=25 cached=30 reasoning_tokens=8) | text=4 | request_id=7f5dd2df
+```
+
+Match the request (`→`) and response (`←`) by `request_id`. It appears at the end
+of the line before `Prompt` and at the end of each response, error or compaction
+line. A harness may send multiple
+HTTP calls for one user action. The `session` groups those calls. The `context`
+selects a checkpoint within that session. The `thread` shows the last eight
+characters of the Codex thread UUID. Find the full ID in the checkpoint or DEBUG log.
+
+The request block appears once the thread is known. `NEW` means the proxy created a new thread.
+`REUSED` continues a thread in memory and `RESTORED` resumes a saved thread.
+`ISOLATED` means the session is missing or the context is busy.
+Parallel calls can appear out of order. For example, `since=7f5dd2df changed=system,tools:0→9`
+means that the system prompt and tool count changed since that request.
+`COMPACTION` reports a Codex context compaction during the turn.
+
+Tool results appear as `[tool result]`. Each response fits in one log entry
+with the status, elapsed time, token counts when available, and a `text=` preview.
+A tool-only response shows `calls=` with up to three tool names and omits `text=`.
+
+The example includes 30 cached tokens in the 100 input tokens and 8 reasoning
+tokens in the 25 output tokens. The proxy shows `cached` and `reasoning_tokens`
+only when positive. The `reasoning` setting at startup and in `/status` shows
+the configured effort level, such as `high` or `default`.
+
 ## Where sessions live
 
 Send the full history on every request. With `app-server`, the proxy recognizes
@@ -71,23 +148,32 @@ as `developerInstructions` on `thread/start` and `thread/resume`. It leaves Code
 `baseInstructions` unchanged. The turn input contains conversation data, including
 tool results. In `exec` mode the instructions and conversation share one stdin prompt.
 
+New persistent threads get a title from the first words of the latest user text.
+Naming does not start a model turn. Resuming a thread keeps its existing title.
+Older desktop threads stay in their original profile. When the proxy cannot
+resume one of those threads it starts a new one with the supplied history.
+
 [ThreadManager](src/main/kotlin/skillbench/proxy/application/ThreadManager.kt) reuses a thread
 when the session, protocol, model, tools, settings and prior messages match.
 [ConversationHistory](src/main/kotlin/skillbench/proxy/api/ConversationHistory.kt) checks the prefix
-including the last assistant reply. For example, `thread=reused messages=7..9/9` means Codex
+including the last assistant reply. For example, `messages[received=9 skipped=6 sent=3]` means Codex
 already saw the first six items and received only the last three. Counts exclude
 system and developer messages moved into thread instructions.
 
 After every successful session turn, [FileSessionStore](src/main/kotlin/skillbench/proxy/infrastructure/FileSessionStore.kt)
-atomically replaces one checkpoint in `.codex-proxy/sessions/` at the project root.
+atomically replaces one checkpoint in `.codex-proxy/sessions/<session>/contexts/<context>.json`.
+Use the short IDs from the log. Each file includes the thread ID, model, number of
+tools, message count including the last answer, and save time (`savedAtMillis`).
+Old flat files remain available. On the next matching request the proxy reads them
+if needed and writes updates to the new location.
 Gradle sets the working directory to the project root. For a direct launch, use the same
-working directory. Git ignores the cache. Codex stores the conversation in its own home directory. The proxy
+working directory. Git ignores the cache. Codex stores its history in the selected profile. The proxy
 stores IDs, a history fingerprint, item count and timestamp. Disk errors log a warning
 and leave the live session usable.
 
 The proxy keeps at most 32 idle threads in memory for 10 minutes. After eviction or
 restart, it reads only the requested checkpoint. If the history matches and Codex
-confirms the last completed turn, the proxy resumes the thread (`thread=restored`).
+confirms the last completed turn, the proxy resumes the thread (`RESTORED`).
 After 24 hours checkpoints are ignored. This expiry does not delete Codex history.
 
 Missing or ambiguous IDs, a busy thread, changed history or a failed resume use a fresh
@@ -102,7 +188,9 @@ The [UI module](../codex-proxy-ui) starts with the API on the same host and port
 Use port 8092 for the OpenAI example. Anyone with access to the proxy can view
 the statistics. Demo data is static and never queries your account.
 
-The gauge shows the account's weekly Codex limit. The proxy samples the counter
+The gauge estimates the share of the weekly Codex limit used through this proxy.
+The `/usage/data` response reports this share in `limit.estimatedPercent` and the reset time
+in `limit.resetsAt`. An unmeasurable share is null. The proxy samples the account counter
 around requests. Each observed percentage point is shared between overlapping
 requests in proportion to their tokens. This estimate can include other activity
 on the account or miss delayed counter updates. A dash means no measurable change.
@@ -114,11 +202,12 @@ was installed. Records contain token counts, time, model, detected harness, a sh
 session hash when available, and counter samples. Older lifetime totals have no dates.
 Use separate working directories for different Codex accounts.
 
-Find `session=...` in the proxy log and use that prefix to read the session total.
+Find `session=...` in the proxy log to read the session total and its contexts.
 
 ```bash
-prefix=abc123def456  # replace with the session prefix from the log
-cat .codex-proxy/usage/"$prefix"*.json
+session=7c6f57f9588f
+cat ".codex-proxy/sessions/$session/usage.json"
+ls ".codex-proxy/sessions/$session/contexts/"
 ```
 
 The proxy keeps one file per hashed session ID across models, thread changes and restarts.

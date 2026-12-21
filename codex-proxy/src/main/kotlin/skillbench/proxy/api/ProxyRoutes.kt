@@ -30,7 +30,9 @@ internal fun Application.codexModule(
     val debug = System.getenv("CODEX_PROXY_DEBUG").toBoolean()
     environment.log.info("[proxy] API=${contract.name.lowercase()}")
     if (debug) {
-        environment.log.warn("[proxy] DEBUG enabled. Logs include prompts, responses and tool arguments.")
+        environment.log.warn("[proxy] DEBUG logs include full instructions, conversation history and responses. These may contain secrets.")
+    } else {
+        environment.log.info("[proxy] Logs include up to $LOG_PREVIEW_LIMIT characters of user and assistant text.")
     }
     proxyHttp(wireJson) {
         usage?.let { usageRoutes(it) }
@@ -47,6 +49,8 @@ internal class RequestHandler(
     val debug: Boolean,
     val respondError: suspend ApplicationCall.(HttpStatusCode, ErrorDetails) -> Unit,
 ) {
+    val recent = RecentContexts()
+
     suspend inline fun <reified Request : ProviderRequest, reified Body : Any> handle(
         call: ApplicationCall,
         stream: StreamProtocol,
@@ -65,11 +69,11 @@ internal class RequestHandler(
             invalidRequest(call, log, e.message ?: "Invalid request")
             return
         }
-        log.received(request)
+        val completion = log.received(request, recent)
         if (request.stream) {
             call.respondEventStream(stream) {
                 runBackend(log, { _, error -> sequenceOf(stream.error(error)) }) {
-                    val result = complete(request.completion)
+                    val result = complete(completion)
                     val response = reply(body, result)
                     sequence {
                         yieldAll(response.events())
@@ -79,7 +83,7 @@ internal class RequestHandler(
             }
             return
         }
-        val answer = runHttp(call, log) { complete(request.completion) }
+        val answer = runHttp(call, log) { complete(completion) }
             ?: return
         val response = reply(body, answer)
         call.respond(response.body)
@@ -117,7 +121,7 @@ internal class RequestHandler(
     }
 
     suspend fun invalidRequest(call: ApplicationCall, log: RequestLog, message: String) {
-        log.failed(HttpStatusCode.BadRequest, "Invalid request")
+        log.invalid(call.sessionId())
         call.respondError(HttpStatusCode.BadRequest, ErrorDetails("invalid_request_error", message))
     }
 }

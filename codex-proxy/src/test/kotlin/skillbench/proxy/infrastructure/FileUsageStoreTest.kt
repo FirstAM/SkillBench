@@ -11,7 +11,8 @@ import kotlin.test.*
 class FileUsageStoreTest {
     private val dir = Files.createTempDirectory("usage-test")
     private val key = "a".repeat(64)
-    private val file = dir.resolve("$key.json")
+    private val files = SessionFiles(dir)
+    private val file = dir.resolve("sessions/aaaaaaaaaaaa/usage.json")
 
     @AfterTest
     fun cleanup() {
@@ -24,11 +25,11 @@ class FileUsageStoreTest {
         runBlocking {
             repeat(10) {
                 launch(Dispatchers.IO) {
-                    FileUsageStore(dir).add(key, perTurn)
+                    FileUsageStore(files).add(key, perTurn)
                 }
             }
         }
-        val restarted = FileUsageStore(dir)
+        val restarted = FileUsageStore(files)
         restarted.add("b".repeat(64), perTurn)
         restarted.add(key, TokenUsage(3000000000L, 0))
         val total = Json.decodeFromString<TokenUsage>(Files.readString(file))
@@ -36,10 +37,22 @@ class FileUsageStoreTest {
     }
 
     @Test
+    fun importsOldTotalsOnceAndRejectsSessionPrefixCollisions() {
+        val legacy = files.legacyUsage(key)
+        Files.createDirectories(legacy.parent)
+        Files.writeString(legacy, Json.encodeToString(TokenUsage(50, 25)))
+        val store = FileUsageStore(files)
+        repeat(2) { store.add(key, TokenUsage(1, 2)) }
+        store.add("a".repeat(12) + "b".repeat(52), TokenUsage(90, 90))
+        assertEquals(TokenUsage(52, 29), Json.decodeFromString<TokenUsage>(Files.readString(file)))
+    }
+
+    @Test
     fun corruptTotalsArePreservedAndWriteFailuresDoNotBreakResponses() {
+        Files.createDirectories(file.parent)
         Files.writeString(file, "{")
-        FileUsageStore(dir).add(key, TokenUsage(5, 1))
+        FileUsageStore(files).add(key, TokenUsage(5, 1))
         assertEquals("{", Files.readString(file))
-        FileUsageStore(file).add(key, TokenUsage(5, 1))
+        FileUsageStore(SessionFiles(file)).add(key, TokenUsage(5, 1))
     }
 }

@@ -4,6 +4,7 @@ import skillbench.proxy.domain.CodexFailure
 import skillbench.proxy.domain.CompletionRequest
 import skillbench.proxy.domain.CompletionResult
 import skillbench.proxy.domain.ThreadConfig
+import skillbench.proxy.domain.ThreadReason
 import skillbench.proxy.domain.Conversation
 import skillbench.proxy.domain.MessageWindow
 import skillbench.proxy.domain.TokenUsage
@@ -45,12 +46,14 @@ internal class ThreadManager(
         val id: String,
         val request: CompletionRequest,
         val window: MessageWindow,
+        val reason: ThreadReason,
         val previousUsage: TokenUsage? = TokenUsage(0, 0),
     )
 
     private suspend fun selectThread(request: CompletionRequest, conversation: Conversation): SelectedThread {
         val warm = sessions.take(conversation.key)
-        val previous = warm ?: store.load(conversation.key)
+        val previous = warm ?: store.load(conversation.context)
+        var reason = ThreadReason.NEW_CONTEXT
         if (previous != null) {
             val delta = try {
                 conversation.continuation(previous.history)
@@ -61,12 +64,15 @@ internal class ThreadManager(
             // Never reopen a stored thread for a replay, a branch or a rewritten history.
             if (delta != null && (warm != null || client.resumeThread(previous, request.threadConfig))) {
                 val window = MessageWindow(previous.history.size, conversation.messageCount, delta.length, restored = warm == null)
-                return SelectedThread(previous.id, request.copy(prompt = delta), window, previous.totalUsage)
+                val reuse = if (warm == null) ThreadReason.RESTORED else ThreadReason.CONTINUATION
+                return SelectedThread(previous.id, request.copy(prompt = delta), window, reuse, previous.totalUsage)
             }
+            reason = if (delta == null) ThreadReason.HISTORY_CHANGED else ThreadReason.RESUME_FAILED
             warm?.let { client.unsubscribe(it.id) }
         }
-        val id = client.startThread(request.threadConfig, persistent = true)
-        return SelectedThread(id, request, MessageWindow(0, conversation.messageCount, request.prompt.length))
+        val config = request.threadConfig.copy(name = conversation.threadName)
+        val id = client.startThread(config, persistent = true)
+        return SelectedThread(id, request, MessageWindow(0, conversation.messageCount, request.prompt.length), reason)
     }
 
     private suspend fun runSession(
@@ -76,9 +82,10 @@ internal class ThreadManager(
     ): CompletionResult {
         val thread = selectThread(request, conversation)
         try {
+            request.observer?.selected(thread.id, thread.reason, thread.window.skipped, thread.request.prompt)
             val turn = runTurn(thread.id, thread.request, effort, thread.previousUsage)
             val saved = SavedThread(thread.id, conversation.checkpoint(turn.result), turn.id, turn.totalUsage)
-            store.save(conversation.key, saved)
+            store.save(conversation.context, saved)
             sessions.save(conversation.key, saved)
             return turn.result.copy(window = thread.window)
         } catch (e: Exception) {
@@ -91,6 +98,8 @@ internal class ThreadManager(
     private suspend fun runIsolated(request: CompletionRequest, effort: String?): CompletionResult {
         val threadId = client.startThread(request.threadConfig, persistent = false)
         try {
+            val reason = if (request.conversation == null) ThreadReason.NO_SESSION else ThreadReason.BUSY
+            request.observer?.selected(threadId, reason, 0, request.prompt)
             return runTurn(threadId, request, effort).result
         } finally {
             client.unsubscribe(threadId)
@@ -105,7 +114,7 @@ internal class ThreadManager(
         effort: String?,
         previousUsage: TokenUsage? = TokenUsage(0, 0),
     ): CompletedTurn {
-        val active = ActiveTurn(previousUsage)
+        val active = ActiveTurn(previousUsage, request.observer)
         activeThreads[threadId] = active
         var turnId: String? = null
         try {
@@ -132,12 +141,16 @@ internal class ThreadManager(
         activeThreads[threadId]?.tokens(turnId, total, last)
     }
 
+    fun onCompaction(threadId: String, turnId: String) {
+        activeThreads[threadId]?.compacted(turnId)
+    }
+
     fun onAgentMessage(threadId: String, turnId: String, text: String?) {
         activeThreads[threadId]?.message(turnId, text)
     }
 
-    fun onTurnCompleted(threadId: String, turnId: String, success: Boolean) {
-        activeThreads[threadId]?.finish(turnId, success)
+    fun onTurnCompleted(threadId: String, turnId: String, failure: CodexFailure? = null) {
+        activeThreads[threadId]?.finish(turnId, failure)
     }
 
     fun onDisconnect(failure: CodexFailure) {

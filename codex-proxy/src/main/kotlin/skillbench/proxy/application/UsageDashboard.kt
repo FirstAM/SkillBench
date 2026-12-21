@@ -7,6 +7,7 @@ import kotlinx.serialization.Serializable
 import skillbench.proxy.domain.*
 import java.io.IOException
 import java.time.Clock
+import kotlin.math.roundToInt
 
 @Serializable
 internal data class UsageEntry(
@@ -37,10 +38,13 @@ internal data class UsageRow(
 )
 
 @Serializable
+internal data class ProxyQuota(val estimatedPercent: Int?, val resetsAt: Long)
+
+@Serializable
 internal data class UsageSummary(
     val updatedAt: Long,
     val since: Long,
-    val limit: WeeklyLimit?,
+    val limit: ProxyQuota?,
     val rows: List<UsageRow>,
 )
 
@@ -86,7 +90,7 @@ internal class UsageDashboard(
         if (usage != null) {
             val end = clock.millis()
             val harness = request.conversation?.harness
-            val session = request.conversation?.sessionKey?.take(12)
+            val session = request.conversation?.context?.sessionId
             val model = request.model
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 var baseline: WeeklyLimit? = null
@@ -111,7 +115,12 @@ internal class UsageDashboard(
         val now = clock.instant().epochSecond
         val since = limit?.startsAt ?: now - 7 * 86400
         val rows = UsageBreakdown.group(history.read(since, now), since, limit)
-        UsageSummary(now, since, limit, rows)
+        val quota = limit?.let {
+            // Each whole counter step can be split fractionally across several rows.
+            val share = rows.sumOf { row -> row.estimatedPercent ?: 0.0 }.roundToInt()
+            ProxyQuota(share.takeIf { percent -> percent > 0 }, it.resetsAt)
+        }
+        UsageSummary(now, since, quota, rows)
     }
 
     override fun close() {

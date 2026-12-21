@@ -3,18 +3,20 @@ package skillbench.proxy.infrastructure.appserver
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import skillbench.proxy.domain.CodexFailure
+import skillbench.proxy.infrastructure.CodexCli
 import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 
-internal class AppServerProcess(binary: String) : AutoCloseable {
+internal class AppServerProcess(codex: CodexCli) : AutoCloseable {
     private val dir = Files.createTempDirectory("codex-server-").toFile()
     val workingDirectory: String get() = dir.absolutePath
     private val process = try {
-        ProcessBuilder(
-            binary, "app-server", "--disable", "shell_tool", "-c", "project_doc_max_bytes=0",
+        val arguments = listOf(
+            "app-server", "--disable", "shell_tool", "-c", "project_doc_max_bytes=0",
             "-c", "mcp_servers={}", "-c", "web_search=\"disabled\"",
-        ).directory(dir).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        )
+        codex.command(arguments).directory(dir).redirectError(ProcessBuilder.Redirect.DISCARD).start()
     } catch (e: Exception) {
         dir.deleteRecursively()
         throw e

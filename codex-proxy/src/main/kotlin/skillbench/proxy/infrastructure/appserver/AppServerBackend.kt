@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import skillbench.proxy.application.SessionStore
+import skillbench.proxy.infrastructure.CodexCli
 import skillbench.proxy.application.UsageStore
 import skillbench.proxy.domain.AvailableModel
 import skillbench.proxy.domain.CodexBackend
@@ -16,7 +17,7 @@ import skillbench.proxy.domain.WeeklyLimit
 import kotlin.time.Duration.Companion.milliseconds
 
 internal class AppServerBackend(
-    private val binary: String,
+    private val codex: CodexCli,
     private val store: SessionStore,
     private val usageStore: UsageStore = UsageStore { _, _ -> },
 ) : CodexBackend, ModelCatalog, LimitSource, AutoCloseable {
@@ -48,7 +49,7 @@ internal class AppServerBackend(
             return current
         }
         current?.close()
-        return AppServerClient(binary, store, usageStore).also { connection = it }
+        return AppServerClient(codex, store, usageStore).also { connection = it }
     }
 
     @Synchronized

@@ -1,0 +1,17 @@
+{
+  "model": "skillbench/gpt-6.3-astra",
+  "small_model": "skillbench/gpt-6.3-astra",
+  "provider": {
+    "skillbench": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Codex Proxy",
+      "options": {
+        "baseURL": "http://127.0.0.1:8092/v1",
+        "apiKey": "local"
+      },
+      "models": {
+        "gpt-6.3-astra": { "name": "gpt-6.3-astra" }
+      }
+    }
+  }
+}

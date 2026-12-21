@@ -10,7 +10,11 @@ internal object ExecEvents {
     private val json = Json { ignoreUnknownKeys = true }
 
     @Serializable
-    private data class Event(val type: String, val usage: Usage? = null)
+    private data class Event(
+        val type: String,
+        val usage: Usage? = null,
+        @SerialName("thread_id") val threadId: String? = null,
+    )
 
     @Serializable
     private data class Usage(
@@ -21,20 +25,25 @@ internal object ExecEvents {
         @SerialName("cache_write_input_tokens") val written: Long = 0,
     )
 
-    fun usage(events: File): TokenUsage? = events.useLines { lines ->
-        lines.mapNotNull { line ->
+    data class Summary(val threadId: String?, val usage: TokenUsage?)
+
+    fun read(events: File): Summary = events.useLines { lines ->
+        var threadId: String? = null
+        var tokens: TokenUsage? = null
+        for (line in lines) {
             val event = try {
                 json.decodeFromString<Event>(line)
             } catch (_: IllegalArgumentException) {
-                return@mapNotNull null
+                continue
             }
             val usage = event.usage
-                ?: return@mapNotNull null
-            if (event.type == "turn.completed") {
-                TokenUsage(usage.input, usage.output, usage.cached, usage.reasoning, usage.written)
-            } else {
-                null
+            if (event.type == "thread.started") {
+                threadId = event.threadId
             }
-        }.lastOrNull()
+            if (event.type == "turn.completed" && usage != null) {
+                tokens = TokenUsage(usage.input, usage.output, usage.cached, usage.reasoning, usage.written)
+            }
+        }
+        Summary(threadId, tokens)
     }
 }
