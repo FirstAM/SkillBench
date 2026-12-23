@@ -1,0 +1,29 @@
+{
+  "model": "skillbench-remote/gpt-6.3-astra",
+  "small_model": "skillbench-remote/gpt-6.3-astra",
+  "provider": {
+    "skillbench-remote": {
+      "npm": "@ai-sdk/anthropic",
+      "name": "Codex Proxy (SSH, Anthropic)",
+      "options": {
+        "baseURL": "http://127.0.0.1:18091/v1",
+        "apiKey": "local"
+      },
+      "models": {
+        "gpt-6.3-astra": {
+          "name": "gpt-6.3-astra",
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

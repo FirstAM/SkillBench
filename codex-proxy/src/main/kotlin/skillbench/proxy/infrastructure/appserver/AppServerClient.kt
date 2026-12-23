@@ -6,6 +6,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
+import org.slf4j.LoggerFactory
 import skillbench.proxy.application.SavedThread
 import skillbench.proxy.application.SessionStore
 import skillbench.proxy.application.ThreadClient
@@ -20,7 +21,7 @@ import skillbench.proxy.domain.ThreadConfig
 import skillbench.proxy.infrastructure.CodexCli
 import skillbench.proxy.infrastructure.StructuredOutput
 
-internal class AppServerClient(codex: CodexCli, store: SessionStore, usageStore: UsageStore) : ThreadClient, AutoCloseable {
+internal class AppServerClient(codex: CodexCli, private val store: SessionStore, usageStore: UsageStore) : ThreadClient, AutoCloseable {
     private val process = AppServerProcess(codex)
     private val threads = ThreadManager(this, store, usageStore, StructuredOutput::decode)
     private val startup = Mutex()
@@ -117,8 +118,29 @@ internal class AppServerClient(codex: CodexCli, store: SessionStore, usageStore:
 
     override suspend fun startTurn(threadId: String, request: CompletionRequest, effort: String?): String {
         val params = AppServerProtocol.turnStart(threadId, request, effort)
-        return call("turn/start", params).turn?.id
-            ?: throw CodexFailure("Missing app-server turn ID")
+        val result = try {
+            call("turn/start", params)
+        } catch (rejection: CodexFailure) {
+            if (!rejection.inputTooLarge) throw rejection
+            // Injection changes history without completing a turn. Never resume the old
+            // checkpoint if the process stops between injection and the next completed turn.
+            request.conversation?.let { store.invalidate(it.context, threadId) }
+            LoggerFactory.getLogger(AppServerClient::class.java).warn(
+                "[proxy] thread=${threadId.takeLast(8)} ${rejection.message} | using thread/inject_items",
+            )
+            try {
+                exchange("thread/inject_items", AppServerProtocol.injectPrompt(threadId, request.prompt))
+            } catch (failure: CodexFailure) {
+                throw CodexFailure(
+                    "${rejection.message}. ${failure.message}",
+                    inputTooLarge = failure.inputTooLarge || failure.rpcCode == -32601,
+                    rpcCode = failure.rpcCode,
+                )
+            }
+            val followUp = request.copy(prompt = "Respond to the preceding harness request using the required output schema.")
+            call("turn/start", AppServerProtocol.turnStart(threadId, followUp, effort))
+        }
+        return result.turn?.id ?: throw CodexFailure("Missing app-server turn ID")
     }
 
     override fun interrupt(threadId: String, turnId: String) {
@@ -149,7 +171,7 @@ internal class AppServerClient(codex: CodexCli, store: SessionStore, usageStore:
             send(AppServerProtocol.encode(method, params, id))
             val response = reply.await()
             if (response.error != null) {
-                throw CodexFailure("Codex $method failed (RPC code ${response.error.code})")
+                throw response.error.failure(method)
             }
             return response.result
                 ?: throw CodexFailure("Invalid response to $method")
@@ -172,6 +194,8 @@ internal class AppServerClient(codex: CodexCli, store: SessionStore, usageStore:
         val message = AppServerProtocol.decode(line)
         when {
             message.method == null -> receiveReply(message)
+            message.method == "item/tool/call" && message.id != null ->
+                process.trySend(AttachmentTool.reply(message.id, message.params, threads))
             // The harness owns tool execution and approvals.
             message.id != null -> process.trySend(AppServerProtocol.reject(message.id))
             message.params != null -> receiveNotification(message.method, message.params)

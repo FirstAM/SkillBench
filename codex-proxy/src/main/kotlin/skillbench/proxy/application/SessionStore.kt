@@ -13,5 +13,6 @@ internal data class SavedThread(
 
 internal interface SessionStore {
     fun load(context: SessionContext): SavedThread?
+    fun invalidate(context: SessionContext, threadId: String)
     fun save(context: SessionContext, thread: SavedThread)
 }

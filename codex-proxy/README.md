@@ -61,6 +61,44 @@ OPENCODE_CONFIG="$PWD/codex-proxy/opencode.example.json" opencode run "Reply wit
 
 Omit `run "Reply with OK"` to open an interactive session.
 
+### OpenCode with browser tools
+
+These configs set both the main and small models. They enable text and image
+input, so OpenCode can forward screenshots returned by a browser tool. Keep
+the tool itself configured on the OpenCode machine.
+
+| Config | Adapter | Base URL |
+|---|---|---|
+| [Anthropic](opencode.anthropic.example.json) | `@ai-sdk/anthropic` | `http://127.0.0.1:8091/v1` |
+| [OpenAI](opencode.example.json) | `@ai-sdk/openai-compatible` | `http://127.0.0.1:8092/v1` |
+| [Anthropic over SSH](opencode.remote.example.json) | `@ai-sdk/anthropic` | `http://127.0.0.1:18091/v1` |
+
+For `/v1/messages`, start the proxy on the Codex machine from the repository root.
+
+```bash
+CODEX_PROXY_HOST=127.0.0.1 ./gradlew :codex-proxy:run --args="anthropic 8091 app-server"
+```
+
+On the same machine, open another terminal and run
+
+```bash
+OPENCODE_CONFIG="$PWD/codex-proxy/opencode.anthropic.example.json" opencode
+```
+
+On a second laptop, replace `user@host` with the SSH destination and keep this tunnel open.
+
+```bash
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18091:127.0.0.1:8091 user@host
+```
+
+In another terminal on that laptop, use the remote config from this repository.
+If you copy the JSON file elsewhere, adjust `OPENCODE_CONFIG` to its absolute path.
+
+```bash
+curl -fsS http://127.0.0.1:18091/health
+OPENCODE_CONFIG="$PWD/codex-proxy/opencode.remote.example.json" opencode
+```
+
 ## Try it
 
 With the Anthropic proxy running, check for `ok` and send a prompt. Pick a model available to your account.
@@ -90,6 +128,49 @@ Codex omits creation dates, so the proxy uses the Unix epoch for those fields.
 - Use `/reasoning high` to change reasoning effort, `/reasoning default` to reset it and `/status` to check it.
 - By default logs show up to 48 characters of the latest user message and the answer. These previews can contain sensitive text.
 - Use `CODEX_PROXY_DEBUG=true ./gradlew :codex-proxy:run` to log full instructions, conversation history, the delta sent on a continuation and the response. This includes tool arguments and results.
+
+## Large requests and RPC errors
+
+With `app-server`, the proxy separates attachments before serializing the prompt.
+This works for Anthropic messages (including nested tool results), OpenAI Chat
+Completions and Responses. The HTTP client still sends its full history.
+
+- Images travel as native Codex image inputs. On a continued thread only new
+  images are attached. Images still count toward model and transport limits.
+- Inline documents and files, user text over 65,536 UTF-16 units, and large
+  tool results are replaced by stable IDs. Tool blocks of at least 1,024 units
+  share a 65,536-unit inline budget. Smaller results stay inline.
+- Codex uses the experimental [dynamic tool](https://learn.chatgpt.com/docs/app-server/#dynamic-tool-calls-experimental)
+  `proxy_read_attachment` to search or read up to 8,192 units per call. The proxy
+  answers only for the current thread and turn. Reads can consume additional
+  tokens. UTF-8 files are decoded. Other binary data is available as base64
+  slices, without PDF text extraction, OCR or archive unpacking.
+- The proxy keeps file data in memory for the request. It rebuilds the lookup
+  from the harness history after a restart. Codex may persist images and excerpts
+  it received. Client paths and provider file IDs cannot supply file contents.
+  When OpenCode truncates a tool result locally, its own tools must read the
+  remaining data on the client.
+
+This requires a Codex CLI with dynamic tool support. The updated developer
+instructions change the context key, so existing sessions can start a fresh
+thread once. `exec` retains inline input. HTTP body and model context limits
+still apply.
+
+Codex CLI 0.179.0 limits the combined text in one `turn/start` to 1,048,576 characters.
+If Codex returns `-32602` with `input_error_code=input_too_large`, the proxy logs
+the actual size and limit, appends the full prompt as a user message with
+`thread/inject_items`, then starts one short turn in the same thread with the
+original output schema and reasoning effort. Other parameter errors do not trigger this path.
+The model context limit still applies. Codex may compact history or reject the request.
+
+The proxy invalidates the previous checkpoint before appending because injection
+can change history even if the turn fails. A successful turn saves a new checkpoint.
+After an interrupted fallback, the harness can resend its history in the same session.
+
+RPC failures include the method, code and up to 512 characters of the first message
+line, with likely credentials and response bodies filtered out. If injection is
+unsupported, non-streaming requests receive HTTP 413 with both errors. An open
+stream receives an error event.
 
 ## Streaming and timeouts
 

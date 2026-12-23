@@ -10,7 +10,19 @@
         "apiKey": "local"
       },
       "models": {
-        "gpt-6.3-astra": { "name": "gpt-6.3-astra" }
+        "gpt-6.3-astra": {
+          "name": "gpt-6.3-astra",
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          }
+        }
       }
     }
   }

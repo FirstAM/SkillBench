@@ -148,6 +148,14 @@ class CodexModuleTest {
     }
 
     @Test
+    fun oversizedInputReturnsNonRetryableError() = testApplication {
+        application { codexModule(ApiContract.ANTHROPIC) { throw CodexFailure("input_too_large", inputTooLarge = true) } }
+        val response = send("/v1/messages", request)
+        assertEquals(413, response.status.value)
+        assertContains(response.bodyAsText(), "input_too_large")
+    }
+
+    @Test
     fun rejectsInvalidInputAndMapsFailures() = testApplication {
         application { codexModule(ApiContract.ANTHROPIC) { throw CodexFailure("timeout", timeout = true) } }
         assertEquals("ok", client.get("/health").bodyAsText())

@@ -11,6 +11,10 @@ internal class RecordingSessionStore : SessionStore {
         return saved[context.key]
     }
 
+    override fun invalidate(context: SessionContext, threadId: String) {
+        if (saved[context.key]?.id == threadId) saved.remove(context.key)
+    }
+
     override fun save(context: SessionContext, thread: SavedThread) {
         saved[context.key] = thread
     }

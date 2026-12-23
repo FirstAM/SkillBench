@@ -20,8 +20,8 @@ private val messageStream = StreamProtocol(ping = event(mapOf("type" to "ping"),
     event(AnthropicError("error", it), "error")
 }
 
-internal fun Route.anthropicRoutes(complete: Complete, catalog: ModelCatalog, debug: Boolean) {
-    val handler = RequestHandler(complete, catalog, debug) { status, error ->
+internal fun Route.anthropicRoutes(complete: Complete, catalog: ModelCatalog, debug: Boolean, separateAttachments: Boolean) {
+    val handler = RequestHandler(complete, catalog, debug, separateAttachments) { status, error ->
         respond(status, AnthropicError("error", error))
     }
     get("/v1/models") {

@@ -9,6 +9,7 @@ import skillbench.proxy.domain.TurnObserver
 internal class ActiveTurn(
     private val previousUsage: TokenUsage?,
     private val observer: TurnObserver? = null,
+    private val attachments: AttachmentReader = AttachmentReader(emptyMap()),
 ) {
     private var expectedId: String? = null
     private val early = mutableListOf<Pair<String, () -> Unit>>()
@@ -49,6 +50,14 @@ internal class ActiveTurn(
         totalUsage = total
         // Older checkpoints have no baseline. Codex can also reset a counter on resume.
         usage = previousUsage?.let { total.since(it) } ?: last
+    }
+
+    @Synchronized
+    fun readAttachment(turnId: String, id: String, offset: Int, search: String?): String? {
+        if (result.isCompleted || expectedId != turnId) {
+            return null
+        }
+        return attachments.read(id, offset, search)
     }
 
     fun compacted(turnId: String) = receive(turnId) {

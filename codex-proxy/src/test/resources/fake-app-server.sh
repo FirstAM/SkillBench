@@ -48,7 +48,21 @@ while IFS= read -r line; do
                 turn=1
                 send_result '{"thread":{"id":"thread-1"}}'
             fi ;;
+        *'"method":"thread/inject_items"'*)
+            if test -f "$0.unsupported"; then
+                printf '{"id":%s,"error":{"code":-32601,"message":"Unknown method"}}\n' "$id"
+            else
+                send_result '{}'
+            fi ;;
         *'"method":"turn/start"'*)
+            case "$line" in
+                *oversized*)
+                    printf '{"id":%s,"error":{"code":-32602,"message":"Input exceeds maximum length.","data":{"input_error_code":"input_too_large","actual_chars":1200000,"max_chars":1048576}}}\n' "$id"
+                    continue ;;
+                *invalid-effort*)
+                    printf '{"id":%s,"error":{"code":-32602,"message":"Unsupported effort","data":"private"}}\n' "$id"
+                    continue ;;
+            esac
             tid=$(printf '%s' "$line" | sed -n 's/.*"threadId":"\([^"]*\)".*/\1/p')
             turn=$((turn + 1))
             send_result "{\"turn\":{\"id\":\"turn-$turn\"}}"

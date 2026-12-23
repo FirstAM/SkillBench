@@ -78,6 +78,21 @@ internal class FileSessionStore(
         return SavedThread(record.threadId, history, record.lastTurnId, record.totalUsage)
     }
 
+    override fun invalidate(context: SessionContext, threadId: String) {
+        files.write(context.sessionKey) {
+            for (file in listOf(path(context), files.legacyCheckpoint(context.key))) {
+                val record = try {
+                    json.decodeFromString<Record>(Files.readString(file))
+                } catch (_: NoSuchFileException) {
+                    continue
+                } catch (_: SerializationException) {
+                    continue
+                }
+                if (record.key == context.key && record.threadId == threadId) Files.deleteIfExists(file)
+            }
+        }
+    }
+
     override fun save(context: SessionContext, thread: SavedThread) {
         val record = Record(
             key = context.key,

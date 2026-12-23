@@ -8,6 +8,7 @@ internal data class CompletionRequest(
     val conversation: Conversation? = null,
     val developerInstructions: String? = null,
     val observer: TurnObserver? = null,
+    val attachments: Attachments = Attachments(),
 ) {
     val threadConfig: ThreadConfig get() = ThreadConfig(model, developerInstructions)
 

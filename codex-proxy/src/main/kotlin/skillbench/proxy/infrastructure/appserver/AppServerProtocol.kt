@@ -1,5 +1,6 @@
 package skillbench.proxy.infrastructure.appserver
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import skillbench.proxy.domain.CodexFailure
@@ -26,7 +27,31 @@ internal object AppServerProtocol {
     )
 
     @Serializable
-    data class Error(val code: Int, val message: String = "")
+    data class Error(val code: Int, val message: String = "", val data: JsonElement? = null) {
+        fun failure(method: String): CodexFailure {
+            val fields = data as? JsonObject
+            val reason = (fields?.get("input_error_code") as? JsonPrimitive)?.contentOrNull
+            val tooLarge = code == -32602 && reason == "input_too_large"
+            val detail = buildString {
+                append("Codex $method failed (RPC code $code)")
+                if (tooLarge) {
+                    append(" input_too_large")
+                    for (key in listOf("actual_chars", "max_chars")) {
+                        (fields?.get(key) as? JsonPrimitive)?.longOrNull?.let { append(" $key=$it") }
+                    }
+                }
+                // Do not dump arbitrary error.data, multiline bodies or credentials.
+                val summary = message.take(512).lineSequence().first().trim().replace(controls, "?")
+                if (summary.isNotEmpty() && !sensitive.containsMatchIn(summary)) append(": $summary")
+            }
+            return CodexFailure(detail, inputTooLarge = tooLarge, rpcCode = code)
+        }
+
+        private companion object {
+            val controls = Regex("""[\p{Cc}\p{Zl}\p{Zp}]""")
+            val sensitive = Regex("""(?i)://|bearer |authorization|api[_-]?key|password|token[ =:]|sk-|[{}]""")
+        }
+    }
 
     @Serializable
     data class Result(
@@ -109,6 +134,9 @@ internal object AppServerProtocol {
             }
             // The upstream message may include an entire response body or a URL with credentials.
             val info = error?.codexErrorInfo
+            if (info == JsonPrimitive("contextWindowExceeded")) {
+                return CodexFailure("Codex context window exceeded. Compact the harness history.", inputTooLarge = true)
+            }
             val connection = (info as? JsonObject)?.get("httpConnectionFailed") as? JsonObject
             val code = (connection?.get("httpStatusCode") as? JsonPrimitive)?.intOrNull
             val reason = when {
@@ -117,7 +145,7 @@ internal object AppServerProtocol {
                 code != null && code in 400..599 -> "Codex upstream HTTP $code"
                 else -> "Codex turn failed"
             }
-            return CodexFailure(reason)
+            return CodexFailure(reason, inputTooLarge = code == 413)
         }
     }
 
@@ -138,6 +166,7 @@ internal object AppServerProtocol {
         val model: String,
         val developerInstructions: String?,
         val ephemeral: Boolean,
+        val dynamicTools: List<JsonObject> = listOf(AttachmentTool.spec),
         val sandbox: String = "read-only",
         val approvalPolicy: String = "never",
     )
@@ -167,17 +196,26 @@ internal object AppServerProtocol {
     )
 
     @Serializable
-    private data class TextInput(val text: String, val type: String = "text")
+    private sealed interface UserInput {
+        @Serializable
+        @SerialName("text")
+        data class Text(val text: String) : UserInput
+
+        @Serializable
+        @SerialName("image")
+        data class Image(val url: String) : UserInput
+    }
 
     @Serializable
     private data class TurnStart(
         val threadId: String,
-        val input: List<TextInput>,
+        val input: List<UserInput>,
         val outputSchema: JsonObject,
         val effort: String?,
     )
 
     val initialize = buildJsonObject {
+        putJsonObject("capabilities") { put("experimentalApi", true) }
         putJsonObject("clientInfo") {
             put("name", "skillbench")
             put("version", "1")
@@ -197,8 +235,30 @@ internal object AppServerProtocol {
     }
 
     fun turnStart(threadId: String, request: CompletionRequest, effort: String?): JsonObject {
-        val params = TurnStart(threadId, listOf(TextInput(request.prompt)), StructuredOutput.schema(request), effort)
+        val input = buildList {
+            add(UserInput.Text(request.prompt))
+            for (image in request.attachments.images) {
+                add(UserInput.Image(image.url))
+            }
+        }
+        val params = TurnStart(threadId, input, StructuredOutput.schema(request), effort)
         return json.encodeToJsonElement(params).jsonObject
+    }
+
+    fun injectPrompt(threadId: String, prompt: String) = buildJsonObject {
+        put("threadId", threadId)
+        putJsonArray("items") {
+            addJsonObject {
+                put("type", "message")
+                put("role", "user")
+                putJsonArray("content") {
+                    addJsonObject {
+                        put("type", "input_text")
+                        put("text", prompt)
+                    }
+                }
+            }
+        }
     }
 
     fun decode(line: String) = json.decodeFromString<Message>(line)

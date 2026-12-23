@@ -30,8 +30,8 @@ private val responsesStream = StreamProtocol {
     event(ResponseStreamError("error", it.type, it.message, null, 0), "error")
 }
 
-internal fun Route.openAiRoutes(complete: Complete, catalog: ModelCatalog, debug: Boolean) {
-    val handler = RequestHandler(complete, catalog, debug) { status, error ->
+internal fun Route.openAiRoutes(complete: Complete, catalog: ModelCatalog, debug: Boolean, separateAttachments: Boolean) {
+    val handler = RequestHandler(complete, catalog, debug, separateAttachments) { status, error ->
         respond(status, OpenAiError(error))
     }
     for (path in listOf("/v1/models", "/models")) {

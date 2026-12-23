@@ -17,6 +17,23 @@ internal data class ChatRequest(
     val stream: Boolean = false,
     @SerialName("stream_options") val streamOptions: StreamOptions? = null,
 ) : ProviderRequest {
+    override fun separateAttachments(files: AttachmentCollector): ChatRequest {
+        var index = 0
+        return copy(messages = messages.map { message ->
+            when (message.role) {
+                "system", "developer" -> message
+                "user", "tool", "function" -> {
+                    val position = index++
+                    message.copy(content = message.content?.separate(files, position, message.role != "user"))
+                }
+                else -> {
+                    index++
+                    message
+                }
+            }
+        })
+    }
+
     override fun prepare(sessionId: String?): ApiRequest {
         require(messages.isNotEmpty()) { "Missing or invalid messages" }
         val (rules, history) = messages.partition { it.role == "system" || it.role == "developer" }
@@ -88,7 +105,18 @@ internal data class ChatMessage(
 internal data class ChatPart(
     val type: String,
     val text: String? = null,
-    @SerialName("image_url") val imageUrl: JsonObject? = null,
+    @SerialName("image_url") val imageUrl: ChatImage? = null,
+    val file: ChatFile? = null,
+)
+
+@Serializable
+internal data class ChatImage(val url: String, val detail: String? = null)
+
+@Serializable
+internal data class ChatFile(
+    val filename: String? = null,
+    @SerialName("file_data") val data: String? = null,
+    @SerialName("file_id") val id: String? = null,
 )
 
 @Serializable
@@ -138,4 +166,22 @@ private fun ChatMessage.normalized(): ChatMessage {
         it.copy(function = function, index = null)
     }
     return copy(content = value, toolCalls = calls?.ifEmpty { null })
+}
+
+private fun TextOr<List<ChatPart>>.separate(
+    files: AttachmentCollector,
+    index: Int,
+    tool: Boolean,
+): TextOr<List<ChatPart>> = when (this) {
+    is TextOr.Text -> TextOr.Text(files.text(index, text, tool))
+    is TextOr.Value -> TextOr.Value(value.map { part ->
+        when (part.type) {
+            "image_url" -> ChatPart("text", files.image(index, requireNotNull(part.imageUrl) { "Missing image URL" }.url))
+            "file" -> {
+                val data = requireNotNull(part.file?.data) { "Send file_data instead of a remote file_id" }
+                ChatPart("text", files.file(index, data, part.file?.filename))
+            }
+            else -> part.copy(text = part.text?.let { files.text(index, it, tool) })
+        }
+    })
 }

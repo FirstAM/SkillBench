@@ -44,7 +44,11 @@ fun main(args: Array<String>) {
             else -> error("Unknown backend: ${options.backend}")
         }
         val complete = CompleteRequest(usage.track(backend), options.timeout) { options.effort }
-        codexModule(options.contract, server, usage, complete::execute)
+        codexModule(
+            options.contract, server, usage,
+            separateAttachments = options.backend == "app-server",
+            complete = complete::execute,
+        )
         environment.log.info(logGuide(terminalColumns()))
         options.listen()
     }

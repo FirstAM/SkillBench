@@ -13,10 +13,10 @@ Capabilities:
 
 **New here? Start with [QUICKSTART.md](QUICKSTART.md).**
 
-| Topic                                                    |
-|:---------------------------------------------------------|
-| [Quick start](QUICKSTART.md)                     |
-| [Build and run the Docker image](docs/01-docker-image.md) |
-| [Run a benchmark](docs/02-benchmark.md)                  |
-| [Run autotune](docs/03-autotune.md)                      |
-| [Debugging the container](docs/04-container-debug.md)    |
+| Topic                                                      |
+|:-----------------------------------------------------------|
+| [Quick start](QUICKSTART.md)                               |
+| [Build and run th e Docker image](docs/01-docker-image.md) |
+| [Run a benchmark](docs/02-benchmark.md)                    |
+| [Run autotune](docs/03-autotune.md)                        |
+| [Debugging the container](docs/04-container-debug.md)      |

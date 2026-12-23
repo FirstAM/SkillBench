@@ -3,6 +3,7 @@ package skillbench.proxy.infrastructure.appserver
 import kotlinx.coroutines.runBlocking
 import skillbench.proxy.api.anthropic.AnthropicRequest
 import skillbench.proxy.api.wireJson
+import skillbench.proxy.domain.CodexFailure
 import skillbench.proxy.domain.TokenUsage
 import skillbench.proxy.infrastructure.CodexCli
 import skillbench.proxy.infrastructure.FileSessionStore
@@ -67,6 +68,39 @@ class AppServerPersistenceTest {
         assertFalse("private question" in setup || "baseInstructions" in setup)
         val turn = lines.single { "turn/start" in it }
         assertFalse("private rules" in turn || "Never run tools yourself" in turn)
+    }
+
+    @Test
+    fun oversizedDeltaStaysInRestoredThread() = runBlocking {
+        val next = request(followUp.replace("next", "oversized"))
+        backend().use { server ->
+            assertEquals("done", server.complete(next, "high").text)
+        }
+        val commands = log.readLines()
+        val injection = commands.single { "thread/inject_items" in it }
+        assertContains(injection, "oversized")
+        assertFalse("private question" in injection)
+        assertContains(injection, "\"threadId\":\"thread-1\"")
+        val turns = commands.filter { "turn/start" in it }
+        assertEquals(2, turns.size)
+        assertFalse("oversized" in turns.last())
+        assertContains(turns.last(), "high")
+        assertContains(turns.last(), "outputSchema")
+        assertEquals("turn-2", FileSessionStore(files).load(next.conversation!!.context)?.lastTurnId)
+    }
+
+    @Test
+    fun unsupportedInjectionReportsBothErrorsAndDiscardsStaleCheckpoint() = runBlocking {
+        val next = request(followUp.replace("next", "oversized"))
+        dir.resolve("codex.unsupported").toFile().createNewFile()
+        backend().use { server ->
+            val error = assertFailsWith<CodexFailure> { server.complete(next, null) }
+            assertTrue(error.inputTooLarge)
+            assertContains(error.message!!, "actual_chars=1200000")
+            assertContains(error.message!!, "Input exceeds maximum length.")
+            assertContains(error.message!!, "Unknown method")
+        }
+        assertNull(FileSessionStore(files).load(next.conversation!!.context))
     }
 
     @AfterTest

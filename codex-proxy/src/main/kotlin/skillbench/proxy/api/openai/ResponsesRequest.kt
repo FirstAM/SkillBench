@@ -17,6 +17,25 @@ internal data class ResponsesRequest(
     @SerialName("previous_response_id") val previousResponseId: String? = null,
     val stream: Boolean = false,
 ) : ProviderRequest {
+    override fun separateAttachments(files: AttachmentCollector): ResponsesRequest {
+        if (input is TextOr.Text) {
+            return copy(input = TextOr.Text(files.text(0, input.text, tool = false)))
+        }
+        var index = 0
+        return copy(input = TextOr.Value((input as TextOr.Value).value.map { item ->
+            if (item.isInstruction()) {
+                item
+            } else {
+                val position = index++
+                when {
+                    item.type == "function_call_output" -> item.copy(output = item.output?.separate(files, position, true))
+                    item.role == "user" -> item.copy(content = item.content?.separate(files, position, false))
+                    else -> item
+                }
+            }
+        }))
+    }
+
     override fun prepare(sessionId: String?): ApiRequest {
         require(previousResponseId == null) { "Send full input history instead of previous_response_id" }
         val items = when (input) {
@@ -27,9 +46,7 @@ internal data class ResponsesRequest(
             is TextOr.Value -> input.value
         }
         require(items.isNotEmpty()) { "Missing or invalid input" }
-        val (rules, history) = items.partition {
-            (it.type == null || it.type == "message") && (it.role == "system" || it.role == "developer")
-        }
+        val (rules, history) = items.partition(InputItem::isInstruction)
         val system = buildList {
             instructions?.let { add(it) }
             for (message in rules) {
@@ -125,6 +142,9 @@ internal data class InputPart(
     val text: String? = null,
     @SerialName("image_url") val imageUrl: String? = null,
     val detail: String? = null,
+    val filename: String? = null,
+    @SerialName("file_data") val fileData: String? = null,
+    @SerialName("file_id") val fileId: String? = null,
     val annotations: List<JsonObject>? = null,
 )
 
@@ -157,4 +177,25 @@ private fun InputItem.normalized(): InputItem {
         content
     }
     return copy(type = "message", id = null, status = null, content = value)
+}
+
+private fun InputItem.isInstruction() =
+    (type == null || type == "message") && (role == "system" || role == "developer")
+
+private fun TextOr<List<InputPart>>.separate(
+    files: AttachmentCollector,
+    index: Int,
+    tool: Boolean,
+): TextOr<List<InputPart>> = when (this) {
+    is TextOr.Text -> TextOr.Text(files.text(index, text, tool))
+    is TextOr.Value -> TextOr.Value(value.map { part ->
+        when (part.type) {
+            "input_image" -> InputPart("input_text", files.image(index, requireNotNull(part.imageUrl) { "Missing image URL" }))
+            "input_file" -> {
+                val data = requireNotNull(part.fileData) { "Send file_data instead of a remote file_id" }
+                InputPart("input_text", files.file(index, data, part.filename))
+            }
+            else -> part.copy(text = part.text?.let { files.text(index, it, tool) })
+        }
+    })
 }

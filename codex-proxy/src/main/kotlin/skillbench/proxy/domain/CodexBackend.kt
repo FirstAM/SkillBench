@@ -8,4 +8,6 @@ internal class CodexFailure(
     message: String,
     val timeout: Boolean = false,
     val exitCode: Int? = null,
+    val inputTooLarge: Boolean = false,
+    val rpcCode: Int? = null,
 ) : RuntimeException(message)

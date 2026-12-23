@@ -5,6 +5,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import skillbench.proxy.domain.Attachments
 import skillbench.proxy.domain.CodexFailure
 import skillbench.proxy.domain.CompletionRequest
 import skillbench.proxy.domain.CompletionResult
@@ -33,6 +34,26 @@ class ThreadManagerTest {
             assertEquals("answer for t2", threads.complete(request, null).text)
         }
         assertEquals(listOf("unsubscribe t1", "unsubscribe t2"), client.cleanup)
+    }
+
+    @Test
+    fun onlyTheActiveTurnCanReadItsOwnAttachments() = runBlocking {
+        val pending = listOf("alpha", "beta").map { text ->
+            val files = Attachments(files = mapOf("same-id" to text))
+            async(start = CoroutineStart.UNDISPATCHED) { threads.complete(request.copy(attachments = files), null) }
+        }
+        fun read(thread: String, turn: String = "turn-1") =
+            threads.readAttachment(thread, turn, "same-id", 0, null)?.substringAfter('\n')
+
+        assertEquals("alpha", read("t1"))
+        assertEquals("beta", read("t2"))
+        assertEquals(null, read("t2", "old-turn"))
+        assertEquals(null, read("unknown"))
+        pending.first().cancelAndJoin()
+        assertEquals(null, read("t1"))
+        finish("t2")
+        pending.last().await()
+        assertEquals(null, read("t2"))
     }
 
     @Test

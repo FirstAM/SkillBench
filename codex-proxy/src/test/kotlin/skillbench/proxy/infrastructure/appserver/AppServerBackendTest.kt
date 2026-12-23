@@ -44,6 +44,21 @@ class AppServerBackendTest {
     }
 
     @Test
+    fun rpcDetailsExcludeCredentialsAndExtraLines() {
+        val privateError = AppServerProtocol.Error(-32602, "Authorization: Bearer private")
+        assertEquals("Codex turn/start failed (RPC code -32602)", privateError.failure("turn/start").message)
+        val multiline = AppServerProtocol.Error(-32602, "Invalid input\nprivate")
+        assertEquals("Codex turn/start failed (RPC code -32602): Invalid input", multiline.failure("turn/start").message)
+    }
+
+    @Test
+    fun otherInvalidParamsSurfaceWithoutRetry() = scenario { runner, log ->
+        val error = assertFailsWith<CodexFailure> { runner.complete(turn("invalid-effort"), null) }
+        assertEquals("Codex turn/start failed (RPC code -32602): Unsupported effort", error.message)
+        assertFalse("thread/inject_items" in log.readText())
+    }
+
+    @Test
     fun multilinePromptTravelsInOneCommand() = scenario { runner, log ->
         val prompt = (1..10_000).joinToString("\n") { "line $it" }
         assertEquals("done", runner.complete(turn(prompt), null).text)
@@ -113,6 +128,7 @@ class AppServerBackendTest {
             return requireNotNull(turn).failure()?.message
         }
 
+        assertContains(failure("failed", """"contextWindowExceeded"""")!!, "context window exceeded")
         assertEquals("Codex turn interrupted", failure("interrupted", "null"))
         assertEquals("Codex turn failed", failure("failed", """"unknown""""))
         assertEquals("Codex upstream HTTP 503", failure("failed", """{"httpConnectionFailed":{"httpStatusCode":503}}"""))

@@ -25,6 +25,7 @@ internal fun Application.codexModule(
     contract: ApiContract,
     catalog: ModelCatalog = ModelCatalog { emptyList() },
     usage: UsageDashboard? = null,
+    separateAttachments: Boolean = true,
     complete: Complete,
 ) {
     val debug = System.getenv("CODEX_PROXY_DEBUG").toBoolean()
@@ -37,8 +38,8 @@ internal fun Application.codexModule(
     proxyHttp(wireJson) {
         usage?.let { usageRoutes(it) }
         when (contract) {
-            ApiContract.ANTHROPIC -> anthropicRoutes(complete, catalog, debug)
-            ApiContract.OPENAI -> openAiRoutes(complete, catalog, debug)
+            ApiContract.ANTHROPIC -> anthropicRoutes(complete, catalog, debug, separateAttachments)
+            ApiContract.OPENAI -> openAiRoutes(complete, catalog, debug, separateAttachments)
         }
     }
 }
@@ -47,6 +48,7 @@ internal class RequestHandler(
     val complete: Complete,
     val catalog: ModelCatalog,
     val debug: Boolean,
+    val separateAttachments: Boolean,
     val respondError: suspend ApplicationCall.(HttpStatusCode, ErrorDetails) -> Unit,
 ) {
     val recent = RecentContexts()
@@ -61,7 +63,8 @@ internal class RequestHandler(
         val body: Request
         val request = try {
             body = call.receive<Request>()
-            body.prepare(call.sessionId())
+            val sessionId = call.sessionId()
+            if (separateAttachments) body.prepareForAppServer(sessionId) else body.prepare(sessionId)
         } catch (_: BadRequestException) {
             invalidRequest(call, log, "Invalid JSON request")
             return
@@ -109,10 +112,15 @@ internal class RequestHandler(
         return try {
             operation()
         } catch (e: CodexFailure) {
-            val status = if (e.timeout) HttpStatusCode.GatewayTimeout else HttpStatusCode.BadGateway
+            val status = when {
+                e.timeout -> HttpStatusCode.GatewayTimeout
+                e.inputTooLarge -> HttpStatusCode.PayloadTooLarge
+                else -> HttpStatusCode.BadGateway
+            }
             val message = e.message ?: "Codex error"
             log?.failed(status, message, e.exitCode)
-            onError(status, ErrorDetails("api_error", message))
+            val type = if (e.inputTooLarge) "request_too_large" else "api_error"
+            onError(status, ErrorDetails(type, message))
         } catch (_: IOException) {
             val message = "Cannot run Codex. Check CODEX_BIN and CLI login."
             log?.failed(HttpStatusCode.BadGateway, message)

@@ -65,7 +65,8 @@ internal class ThreadManager(
             if (delta != null && (warm != null || client.resumeThread(previous, request.threadConfig))) {
                 val window = MessageWindow(previous.history.size, conversation.messageCount, delta.length, restored = warm == null)
                 val reuse = if (warm == null) ThreadReason.RESTORED else ThreadReason.CONTINUATION
-                return SelectedThread(previous.id, request.copy(prompt = delta), window, reuse, previous.totalUsage)
+                val next = request.copy(prompt = delta, attachments = request.attachments.after(previous.history.size))
+                return SelectedThread(previous.id, next, window, reuse, previous.totalUsage)
             }
             reason = if (delta == null) ThreadReason.HISTORY_CHANGED else ThreadReason.RESUME_FAILED
             warm?.let { client.unsubscribe(it.id) }
@@ -114,7 +115,7 @@ internal class ThreadManager(
         effort: String?,
         previousUsage: TokenUsage? = TokenUsage(0, 0),
     ): CompletedTurn {
-        val active = ActiveTurn(previousUsage, request.observer)
+        val active = ActiveTurn(previousUsage, request.observer, AttachmentReader(request.attachments.files))
         activeThreads[threadId] = active
         var turnId: String? = null
         try {
@@ -139,6 +140,10 @@ internal class ThreadManager(
 
     fun onTokenUsage(threadId: String, turnId: String, total: TokenUsage, last: TokenUsage) {
         activeThreads[threadId]?.tokens(turnId, total, last)
+    }
+
+    fun readAttachment(threadId: String, turnId: String, id: String, offset: Int, search: String?): String? {
+        return activeThreads[threadId]?.readAttachment(turnId, id, offset, search)
     }
 
     fun onCompaction(threadId: String, turnId: String) {

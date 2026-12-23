@@ -17,6 +17,16 @@ internal data class AnthropicRequest(
     @SerialName("max_tokens") val maxTokens: Int? = null,
     val stream: Boolean = false,
 ) : ProviderRequest {
+    override fun separateAttachments(files: AttachmentCollector) = copy(
+        messages = messages.mapIndexed { index, message ->
+            if (message.role == "user") {
+                message.copy(content = message.content.separate(files, index, tool = false))
+            } else {
+                message
+            }
+        },
+    )
+
     override fun prepare(sessionId: String?): ApiRequest {
         require(messages.isNotEmpty()) { "Missing or invalid messages" }
         val rules = system?.instructionText { (it as? ContentBlock.Text)?.text }
@@ -129,7 +139,11 @@ internal sealed interface ContentBlock {
 
     @Serializable
     @SerialName("image")
-    data class Image(val source: JsonObject) : ContentBlock
+    data class Image(val source: AttachmentSource) : ContentBlock
+
+    @Serializable
+    @SerialName("document")
+    data class Document(val source: AttachmentSource, val title: String? = null) : ContentBlock
 }
 
 private fun Message.userText(): String? {
@@ -167,6 +181,40 @@ private fun Content.withoutCacheHints(): Content {
         when (block) {
             is ContentBlock.Text -> block.copy(cacheControl = null)
             is ContentBlock.ToolResult -> block.copy(cacheControl = null, content = block.content?.withoutCacheHints())
+            else -> block
+        }
+    })
+}
+
+@Serializable
+internal data class AttachmentSource(
+    val type: String,
+    @SerialName("media_type") val mediaType: String? = null,
+    val data: String? = null,
+    val url: String? = null,
+)
+
+private fun Content.separate(files: AttachmentCollector, index: Int, tool: Boolean): Content = when (this) {
+    is TextOr.Text -> TextOr.Text(files.text(index, text, tool))
+    is TextOr.Value -> TextOr.Value(value.map { block ->
+        when (block) {
+            is ContentBlock.Text -> block.copy(text = files.text(index, block.text, tool))
+            is ContentBlock.ToolResult -> block.copy(content = block.content?.separate(files, index, tool = true))
+            is ContentBlock.Image -> {
+                val source = block.source
+                val url = source.url ?: "data:${source.mediaType};base64,${requireNotNull(source.data) { "Missing image data" }}"
+                ContentBlock.Text(files.image(index, url))
+            }
+            is ContentBlock.Document -> {
+                val source = block.source
+                val data = requireNotNull(source.data) { "Send inline document data instead of a remote file reference" }
+                val marker = when (source.type) {
+                    "text" -> files.store(data, "text", block.title, source.mediaType)
+                    "base64" -> files.file(index, data, block.title, source.mediaType)
+                    else -> throw IllegalArgumentException("Expected text or base64 document data")
+                }
+                ContentBlock.Text(marker)
+            }
             else -> block
         }
     })
