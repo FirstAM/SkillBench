@@ -63,8 +63,8 @@ Omit `run "Reply with OK"` to open an interactive session.
 
 ### OpenCode with browser tools
 
-These configs set both the main and small models. They enable text and image
-input, so OpenCode can forward screenshots returned by a browser tool. Keep
+These configs set both the main and small models. They enable text, image and
+PDF input, so OpenCode can forward screenshots returned by a browser tool. Keep
 the tool itself configured on the OpenCode machine.
 
 | Config | Adapter | Base URL |
@@ -143,8 +143,8 @@ Completions and Responses. The HTTP client still sends its full history.
 - Codex uses the experimental [dynamic tool](https://learn.chatgpt.com/docs/app-server/#dynamic-tool-calls-experimental)
   `proxy_read_attachment` to search or read up to 8,192 units per call. The proxy
   answers only for the current thread and turn. Reads can consume additional
-  tokens. UTF-8 files are decoded. Other binary data is available as base64
-  slices, without PDF text extraction, OCR or archive unpacking.
+  tokens. UTF-8 files are decoded. PDFs can be read by page. Other binary
+  data is available as base64 slices without archive unpacking.
 - The proxy keeps file data in memory for the request. It rebuilds the lookup
   from the harness history after a restart. Codex may persist images and excerpts
   it received. Client paths and provider file IDs cannot supply file contents.
@@ -155,6 +155,28 @@ This requires a Codex CLI with dynamic tool support. The updated developer
 instructions change the context key, so existing sessions can start a fresh
 thread once. `exec` retains inline input. HTTP body and model context limits
 still apply.
+
+### Reading a PDF
+
+Use the default `app-server` backend and a model that supports images for scans.
+Gradle downloads Apache PDFBox. No separate PDF viewer or OCR program is required.
+For an existing OpenCode config, set `"attachment": true` and include `"pdf"`
+alongside `"text"` and `"image"` in `modalities.input`. With the Anthropic proxy running:
+
+```bash
+OPENCODE_CONFIG="$PWD/codex-proxy/opencode.anthropic.example.json" \
+  opencode run "Summarize page 2 and describe the chart" --file ./report.pdf
+```
+
+The proxy replaces the inline PDF with an ID. The model calls
+`proxy_read_attachment` with that ID, a one-based `page` and `offset` starting at 0.
+The result includes the page number and total pages. Search and offsets are
+page-local. A page with no extractable text returns a PNG up to 1600 pixels
+on its longest side. The model can also request `asImage=true` to see diagrams
+on text pages. These images consume vision tokens. Supply an unlocked PDF
+that permits extraction. The proxy does not fetch files by URL or provider ID.
+
+### Oversized text fallback
 
 Codex CLI 0.179.0 limits the combined text in one `turn/start` to 1,048,576 characters.
 If Codex returns `-32602` with `input_error_code=input_too_large`, the proxy logs

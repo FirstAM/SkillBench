@@ -115,7 +115,8 @@ internal class ThreadManager(
         effort: String?,
         previousUsage: TokenUsage? = TokenUsage(0, 0),
     ): CompletedTurn {
-        val active = ActiveTurn(previousUsage, request.observer, AttachmentReader(request.attachments.files))
+        val reader = AttachmentReader(request.attachments.files, request.attachments.pdfs)
+        val active = ActiveTurn(previousUsage, request.observer, reader)
         activeThreads[threadId] = active
         var turnId: String? = null
         try {
@@ -142,8 +143,8 @@ internal class ThreadManager(
         activeThreads[threadId]?.tokens(turnId, total, last)
     }
 
-    fun readAttachment(threadId: String, turnId: String, id: String, offset: Int, search: String?): String? {
-        return activeThreads[threadId]?.readAttachment(turnId, id, offset, search)
+    fun attachmentReader(threadId: String, turnId: String): AttachmentReader? {
+        return activeThreads[threadId]?.attachmentReader(turnId)
     }
 
     fun onCompaction(threadId: String, turnId: String) {

@@ -195,7 +195,7 @@ internal class AppServerClient(codex: CodexCli, private val store: SessionStore,
         when {
             message.method == null -> receiveReply(message)
             message.method == "item/tool/call" && message.id != null ->
-                process.trySend(AttachmentTool.reply(message.id, message.params, threads))
+                process.replyToTool { AttachmentTool.reply(message.id, message.params, threads) }
             // The harness owns tool execution and approvals.
             message.id != null -> process.trySend(AppServerProtocol.reject(message.id))
             message.params != null -> receiveNotification(message.method, message.params)

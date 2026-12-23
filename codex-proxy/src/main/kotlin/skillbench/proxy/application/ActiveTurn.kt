@@ -53,11 +53,11 @@ internal class ActiveTurn(
     }
 
     @Synchronized
-    fun readAttachment(turnId: String, id: String, offset: Int, search: String?): String? {
+    fun attachmentReader(turnId: String): AttachmentReader? {
         if (result.isCompleted || expectedId != turnId) {
             return null
         }
-        return attachments.read(id, offset, search)
+        return attachments
     }
 
     fun compacted(turnId: String) = receive(turnId) {

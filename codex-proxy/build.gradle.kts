@@ -12,6 +12,7 @@ val ktorVersion = "3.3.1"
 
 dependencies {
     implementation(project(":proxy-core"))
+    implementation("org.apache.pdfbox:pdfbox:3.0.8")
     runtimeOnly(project(":codex-proxy-ui"))
 
     testImplementation(kotlin("test"))

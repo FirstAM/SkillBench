@@ -43,7 +43,7 @@ class ThreadManagerTest {
             async(start = CoroutineStart.UNDISPATCHED) { threads.complete(request.copy(attachments = files), null) }
         }
         fun read(thread: String, turn: String = "turn-1") =
-            threads.readAttachment(thread, turn, "same-id", 0, null)?.substringAfter('\n')
+            threads.attachmentReader(thread, turn)?.read("same-id", 0, null)?.substringAfter('\n')
 
         assertEquals("alpha", read("t1"))
         assertEquals("beta", read("t2"))

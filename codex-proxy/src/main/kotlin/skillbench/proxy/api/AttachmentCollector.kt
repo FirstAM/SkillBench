@@ -8,9 +8,10 @@ import java.util.Base64
 internal class AttachmentCollector {
     private val images = mutableListOf<ImageInput>()
     private val files = mutableMapOf<String, String>()
+    private val pdfs = mutableMapOf<String, ByteArray>()
     private var inlineToolChars = 0L
 
-    fun collected() = Attachments(images, files)
+    fun collected() = Attachments(images, files, pdfs)
 
     fun text(index: Int, value: String, tool: Boolean): String {
         if (value.startsWith("data:image/") && value.indexOf(";base64,") in 11..120) {
@@ -58,6 +59,13 @@ internal class AttachmentCollector {
             throw IllegalArgumentException("Invalid base64 attachment")
         }
         val type = mediaType ?: data.takeIf { it.startsWith("data:") }?.substringBefore(';')?.removePrefix("data:")
+        val pdf = bytes.size >= 5 && bytes.decodeToString(0, 5) == "%PDF-"
+        if (pdf || type.equals("application/pdf", true) || name?.endsWith(".pdf", true) == true) {
+            require(pdf) { "Invalid PDF header" }
+            val id = fingerprintOf("pdf", encoded).take(24)
+            pdfs[id] = bytes
+            return marker(id, "pdf", "page=1", name, "application/pdf")
+        }
         val text = try {
             bytes.decodeToString(throwOnInvalidSequence = true).takeUnless { '\u0000' in it }
         } catch (_: java.nio.charset.CharacterCodingException) {
@@ -70,8 +78,12 @@ internal class AttachmentCollector {
     fun store(value: String, format: String, name: String? = null, mediaType: String? = null): String {
         val id = fingerprintOf(format, value).take(24)
         files[id] = value
+        return marker(id, format, "length=${value.length}", name, mediaType)
+    }
+
+    private fun marker(id: String, format: String, position: String, name: String?, mediaType: String?): String {
         return buildString {
-            append("[proxy_read_attachment id=$id format=$format length=${value.length}")
+            append("[proxy_read_attachment id=$id format=$format $position")
             if (name != null) append(" name=${name.take(160)}")
             if (mediaType != null) append(" mime=${mediaType.take(100)}")
             append("]")

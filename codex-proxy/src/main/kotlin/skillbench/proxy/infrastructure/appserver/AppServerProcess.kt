@@ -23,6 +23,7 @@ internal class AppServerProcess(codex: CodexCli) : AutoCloseable {
     }
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val attachmentWorkers = Dispatchers.Default.limitedParallelism(2)
     private val outgoing = Channel<String>(64)
     val running: Boolean get() = scope.isActive && process.isAlive
 
@@ -55,6 +56,13 @@ internal class AppServerProcess(codex: CodexCli) : AutoCloseable {
     }
 
     fun trySend(line: String): Boolean = running && outgoing.trySend(line).isSuccess
+
+    // Rendering a PDF page must not block other turns on the shared RPC reader.
+    fun replyToTool(reply: () -> String) {
+        scope.launch(attachmentWorkers) {
+            outgoing.send(reply())
+        }
+    }
 
     private fun disconnect(notify: (CodexFailure) -> Unit) {
         scope.cancel()
